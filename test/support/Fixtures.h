@@ -151,6 +151,27 @@ inline const char* stationboardFull() {
     "capacity1st":null,"capacity2nd":null}]})";
 }
 
+// Wie vom Geraet abgefragt (fields[] inkl. passList/station/name), Abend des 21.11.2026:
+// 20:51 nach Unterzollikofen, 21:02 Hirzenfeld, 21:07 nach Bern ueber Unterzollikofen,
+// 21:19 Hirzenfeld, 21:27 nach Bern ueber Unterzollikofen
+inline const char* stationboardEvening() {
+  return R"({"stationboard":[
+  {"stop":{"departureTimestamp":1795290660,"delay":2},"category":"B","number":"34","to":"Unterzollikofen, Bahnhof",
+   "passList":[{"station":{"name":null}},{"station":{"name":"Zollikofen, Erlachplatz"}},
+     {"station":{"name":"Zollikofen, Lüftern"}},{"station":{"name":"Unterzollikofen, Bahnhof"}}]},
+  {"stop":{"departureTimestamp":1795291320,"delay":1},"category":"B","number":"34","to":"Zollikofen, Hirzenfeld",
+   "passList":[{"station":{"name":null}},{"station":{"name":"Zollikofen, Hirzenfeld"}}]},
+  {"stop":{"departureTimestamp":1795291620,"delay":0},"category":"B","number":"34","to":"Bern, Bahnhof",
+   "passList":[{"station":{"name":null}},{"station":{"name":"Zollikofen, Erlachplatz"}},
+     {"station":{"name":"Unterzollikofen, Bahnhof"}},{"station":{"name":"Worblaufen, Bahnhofplatz"}},
+     {"station":{"name":"Bern, Bahnhof"}}]},
+  {"stop":{"departureTimestamp":1795292340,"delay":0},"category":"B","number":"34","to":"Zollikofen, Hirzenfeld",
+   "passList":[{"station":{"name":null}},{"station":{"name":"Zollikofen, Hirzenfeld"}}]},
+  {"stop":{"departureTimestamp":1795292820,"delay":null},"category":"B","number":"34","to":"Bern, Bahnhof",
+   "passList":[{"station":{"name":null}},{"station":{"name":"Unterzollikofen, Bahnhof"}},
+     {"station":{"name":"Bern, Bahnhof"}}]}]})";
+}
+
 inline const char* stationboardEmpty() { return R"({"stationboard":[]})"; }
 inline const char* transportError() {
   return R"({"errors":[{"message":"Station not found"}]})";

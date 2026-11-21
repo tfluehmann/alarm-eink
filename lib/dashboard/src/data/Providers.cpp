@@ -118,27 +118,35 @@ bool PollenProvider::fetch(time_t) {
 
 // ---------------------------------------------------------------- OeV
 TransitProvider::TransitProvider(IHttpClient& http, ILogger& log, const char* stationId,
-                                 int intervalMin)
-    : http_(http), log_(log), stationId_(stationId), intervalMin_(intervalMin) {}
+                                 int intervalMin, const char* via)
+    : http_(http), log_(log), stationId_(stationId), intervalMin_(intervalMin),
+      via_(via && *via ? via : nullptr) {}
+
+namespace {
+// Mit Richtungsfilter mehr Fahrten holen, weil ein Teil wegfaellt
+constexpr int kStationboardLimitFiltered = 16;
+}  // namespace
 
 void TransitProvider::buildUrl(char* out, size_t len) const {
-  // fields[] begrenzt die Antwort auf ~0.5 kB (ohne: >10 kB mit passList jeder Fahrt)
+  // fields[] begrenzt die Antwort: ~0.5 kB fuer 10 Fahrten, mit Haltestellennamen
+  // (Richtungsfilter) ~5 kB fuer 16 Fahrten; ohne fields[] waeren es >25 kB.
   snprintf(out, len,
            "https://transport.opendata.ch/v1/stationboard?id=%s&limit=%d"
            "&fields%%5B%%5D=stationboard/category&fields%%5B%%5D=stationboard/number"
            "&fields%%5B%%5D=stationboard/to&fields%%5B%%5D=stationboard/stop/departureTimestamp"
-           "&fields%%5B%%5D=stationboard/stop/delay",
-           stationId_, kMaxDepartures);
+           "&fields%%5B%%5D=stationboard/stop/delay%s",
+           stationId_, via_ ? kStationboardLimitFiltered : kMaxDepartures,
+           via_ ? "&fields%5B%5D=stationboard/passList/station/name" : "");
 }
 
 bool TransitProvider::fetch(time_t) {
   char url[400];
   buildUrl(url, sizeof url);
   JsonDocument filter;
-  buildStationboardFilter(filter);
+  buildStationboardFilter(filter, via_ != nullptr);
   JsonDocument doc;
   if (!http_.getJson(url, doc, &filter)) return false;
-  if (!parseStationboard(doc.as<JsonVariantConst>(), data_)) return false;
+  if (!parseStationboard(doc.as<JsonVariantConst>(), data_, via_)) return false;
   log_.logf("OeV: %d Abfahrten\n", data_.count);
   return true;
 }

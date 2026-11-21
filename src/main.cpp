@@ -39,7 +39,8 @@ static YahooQuoteProvider sp500(http, logger, "%5EGSPC", "S&P 500", SPX_INTERVAL
 // Gold-Future (COMEX), USD pro Feinunze. Handelstag 06:00-05:59 Schweizer Zeit.
 static YahooQuoteProvider gold(http, logger, "GC%3DF", "Gold", GOLD_INTERVAL_MIN);
 static PollenProvider pollen(http, logger, LATITUDE, LONGITUDE, POLLEN_INTERVAL_MIN);
-static TransitProvider transit(http, logger, TRANSIT_STATION_ID, TRANSIT_INTERVAL_MIN);
+static TransitProvider transit(http, logger, TRANSIT_STATION_ID, TRANSIT_INTERVAL_MIN,
+                               TRANSIT_VIA);
 static FetchCoordinator fetcher(network, systemClock, logger);
 
 // ---------- Bildschirm (Zeichen-Reihenfolge = Registrier-Reihenfolge) ----------

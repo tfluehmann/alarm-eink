@@ -695,7 +695,7 @@ void test_stationboard_parses_departures_and_skips_missing_time() {
   TransitData t;
   TEST_ASSERT_TRUE(parseStationboard(parse(stationboard()).as<JsonVariantConst>(), t));
   TEST_ASSERT_TRUE(t.valid);
-  TEST_ASSERT_EQUAL(kMaxDepartures, t.count);  // 8 Einträge, einer ohne Zeit, max. 6
+  TEST_ASSERT_EQUAL(7, t.count);  // 8 Einträge, einer ohne Zeit
   TEST_ASSERT_EQUAL_STRING("B", t.departures[0].category);
   TEST_ASSERT_EQUAL_STRING("34", t.departures[0].line);
   TEST_ASSERT_EQUAL_STRING("Unterzollikofen, Bahnhof", t.departures[0].destination);
@@ -704,13 +704,29 @@ void test_stationboard_parses_departures_and_skips_missing_time() {
   TEST_ASSERT_EQUAL(0, t.departures[2].delayMin);  // delay null -> 0
   TEST_ASSERT_EQUAL(1795292220L, (long)t.departures[4].scheduled);  // "Ausfall" übersprungen
   TEST_ASSERT_EQUAL(1795292460L, (long)t.departures[5].scheduled);
+  TEST_ASSERT_EQUAL(1795293120L, (long)t.departures[6].scheduled);
+}
+
+void test_stationboard_caps_at_max_departures() {
+  std::string json = R"({"stationboard":[)";
+  for (int i = 0; i < kMaxDepartures + 3; i++) {
+    if (i) json += ",";
+    json += R"({"stop":{"departureTimestamp":)" + std::to_string(1795289760 + i * 60) +
+            R"(},"category":"B","number":"34","to":"X"})";
+  }
+  json += "]}";
+  TransitData t;
+  TEST_ASSERT_TRUE(parseStationboard(parse(json).as<JsonVariantConst>(), t));
+  TEST_ASSERT_EQUAL(kMaxDepartures, t.count);
+  TEST_ASSERT_EQUAL(1795289760L + (kMaxDepartures - 1) * 60L,
+                    (long)t.departures[kMaxDepartures - 1].scheduled);
 }
 
 void test_stationboard_empty_is_valid_error_is_rejected() {
   TransitData t;
   TEST_ASSERT_TRUE(parseStationboard(parse(stationboard()).as<JsonVariantConst>(), t));
   TEST_ASSERT_FALSE(parseStationboard(parse(transportError()).as<JsonVariantConst>(), t));
-  TEST_ASSERT_EQUAL(kMaxDepartures, t.count);  // unverändert
+  TEST_ASSERT_EQUAL(7, t.count);  // unverändert
   TEST_ASSERT_TRUE(parseStationboard(parse(stationboardEmpty()).as<JsonVariantConst>(), t));
   TEST_ASSERT_TRUE(t.valid);
   TEST_ASSERT_EQUAL(0, t.count);
@@ -743,6 +759,76 @@ void test_stationboard_filter_drops_passlist() {
   TEST_ASSERT_EQUAL_STRING("Unterzollikofen, Bahnhof", t.departures[0].destination);
 }
 
+void test_stationboard_via_keeps_trips_passing_through() {
+  TransitData t;
+  TEST_ASSERT_TRUE(
+      parseStationboard(parse(stationboardEvening()).as<JsonVariantConst>(), t, "Unterzollikofen"));
+  TEST_ASSERT_EQUAL(3, t.count);  // Hirzenfeld-Fahrten fallen weg
+  TEST_ASSERT_EQUAL_STRING("Unterzollikofen, Bahnhof", t.departures[0].destination);
+  TEST_ASSERT_EQUAL_STRING("Bern, Bahnhof", t.departures[1].destination);  // über passList
+  TEST_ASSERT_EQUAL(1795291620L, (long)t.departures[1].scheduled);
+  TEST_ASSERT_EQUAL_STRING("Bern, Bahnhof", t.departures[2].destination);
+
+  // ohne Filter (nullptr oder "") alle Fahrten
+  TEST_ASSERT_TRUE(parseStationboard(parse(stationboardEvening()).as<JsonVariantConst>(), t));
+  TEST_ASSERT_EQUAL(5, t.count);
+  TEST_ASSERT_TRUE(parseStationboard(parse(stationboardEvening()).as<JsonVariantConst>(), t, ""));
+  TEST_ASSERT_EQUAL(5, t.count);
+}
+
+void test_stationboard_via_matches_destination_without_passlist() {
+  TransitData t;
+  TEST_ASSERT_TRUE(
+      parseStationboard(parse(stationboard()).as<JsonVariantConst>(), t, "Unterzollikofen"));
+  TEST_ASSERT_EQUAL(3, t.count);  // nur Ziel "Unterzollikofen, Bahnhof"
+  for (int i = 0; i < t.count; i++)
+    TEST_ASSERT_EQUAL_STRING("Unterzollikofen, Bahnhof", t.departures[i].destination);
+  // keine Fahrt in diese Richtung: gültig, aber leer
+  TEST_ASSERT_TRUE(parseStationboard(parse(stationboard()).as<JsonVariantConst>(), t, "Thun"));
+  TEST_ASSERT_TRUE(t.valid);
+  TEST_ASSERT_EQUAL(0, t.count);
+}
+
+void test_stationboard_filter_with_passlist_keeps_only_station_names() {
+  JsonDocument filter;
+  buildStationboardFilter(filter, true);
+  JsonDocument doc;
+  TEST_ASSERT_FALSE(deserializeJson(doc, stationboardFull(), DeserializationOption::Filter(filter)));
+  TEST_ASSERT_EQUAL_STRING("Zollikofen, Kreuz",
+                           doc["stationboard"][0]["passList"][1]["station"]["name"] | "");
+  TEST_ASSERT_TRUE(doc["stationboard"][0]["passList"][1]["departure"].isNull());
+  TEST_ASSERT_TRUE(doc["stationboard"][0]["passList"][1]["station"]["id"].isNull());
+  TransitData t;
+  TEST_ASSERT_TRUE(parseStationboard(doc.as<JsonVariantConst>(), t, "Kreuz"));
+  TEST_ASSERT_EQUAL(1, t.count);
+}
+
+void test_transit_provider_with_via_requests_passlist() {
+  fake::HttpClient http;
+  fake::Logger log;
+  TransitProvider p(http, log, "8589048", 3, "Unterzollikofen");
+  http.respond("transport.opendata.ch", 200, stationboardEvening());
+  TEST_ASSERT_TRUE(p.fetch(0));
+  TEST_ASSERT_EQUAL_STRING(
+      "https://transport.opendata.ch/v1/stationboard?id=8589048&limit=16"
+      "&fields%5B%5D=stationboard/category&fields%5B%5D=stationboard/number"
+      "&fields%5B%5D=stationboard/to&fields%5B%5D=stationboard/stop/departureTimestamp"
+      "&fields%5B%5D=stationboard/stop/delay&fields%5B%5D=stationboard/passList/station/name",
+      http.requests.at(0).c_str());
+  // der Filter muss die passList behalten, sonst fiele "Bern, Bahnhof" weg
+  TEST_ASSERT_EQUAL(3, p.data().count);
+  TEST_ASSERT_EQUAL_STRING("Bern, Bahnhof", p.data().departures[1].destination);
+  TEST_ASSERT_EQUAL_STRING("OeV: 3 Abfahrten\n", log.lines.at(0).c_str());
+
+  // leerer via-Text = alle Richtungen, ohne passList
+  fake::HttpClient http2;
+  TransitProvider all(http2, log, "8589048", 3, "");
+  http2.respond("transport.opendata.ch", 200, stationboardEvening());
+  TEST_ASSERT_TRUE(all.fetch(0));
+  TEST_ASSERT_NULL(strstr(http2.requests.at(0).c_str(), "passList"));
+  TEST_ASSERT_EQUAL(5, all.data().count);
+}
+
 void test_transit_provider_url_and_fetch() {
   fake::HttpClient http;
   fake::Logger log;
@@ -750,17 +836,17 @@ void test_transit_provider_url_and_fetch() {
   http.respond("transport.opendata.ch", 200, stationboard());
   TEST_ASSERT_TRUE(p.fetch(0));
   TEST_ASSERT_EQUAL_STRING(
-      "https://transport.opendata.ch/v1/stationboard?id=8589048&limit=6"
+      "https://transport.opendata.ch/v1/stationboard?id=8589048&limit=10"
       "&fields%5B%5D=stationboard/category&fields%5B%5D=stationboard/number"
       "&fields%5B%5D=stationboard/to&fields%5B%5D=stationboard/stop/departureTimestamp"
       "&fields%5B%5D=stationboard/stop/delay",
       http.requests.at(0).c_str());
   TEST_ASSERT_TRUE(http.usedFilter.at(0));
   TEST_ASSERT_EQUAL(3, p.intervalMinutes());
-  TEST_ASSERT_EQUAL_STRING("OeV: 6 Abfahrten\n", log.lines.at(0).c_str());
+  TEST_ASSERT_EQUAL_STRING("OeV: 7 Abfahrten\n", log.lines.at(0).c_str());
   http.respond("transport.opendata.ch", 429, "");
   TEST_ASSERT_FALSE(p.fetch(0));
-  TEST_ASSERT_EQUAL(6, p.data().count);
+  TEST_ASSERT_EQUAL(7, p.data().count);
 }
 
 int main() {
@@ -812,9 +898,14 @@ int main() {
   RUN_TEST(test_pollen_filter_keeps_values_drops_units);
   RUN_TEST(test_pollen_provider_url_and_fetch);
   RUN_TEST(test_stationboard_parses_departures_and_skips_missing_time);
+  RUN_TEST(test_stationboard_caps_at_max_departures);
   RUN_TEST(test_stationboard_empty_is_valid_error_is_rejected);
   RUN_TEST(test_stationboard_long_strings_are_truncated_safely);
   RUN_TEST(test_stationboard_filter_drops_passlist);
   RUN_TEST(test_transit_provider_url_and_fetch);
+  RUN_TEST(test_stationboard_via_keeps_trips_passing_through);
+  RUN_TEST(test_stationboard_via_matches_destination_without_passlist);
+  RUN_TEST(test_stationboard_filter_with_passlist_keeps_only_station_names);
+  RUN_TEST(test_transit_provider_with_via_requests_passlist);
   return UNITY_END();
 }

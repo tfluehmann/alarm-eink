@@ -88,7 +88,9 @@ class PollenProvider : public IDataProvider {
 class TransitProvider : public IDataProvider {
  public:
   // stationId: Haltestellen-Nummer (z.B. "8589048" = Zollikofen, Geisshubel)
-  TransitProvider(IHttpClient& http, ILogger& log, const char* stationId, int intervalMin);
+  // via: Richtungsfilter (Ziel oder Haltestelle unterwegs enthaelt via), nullptr/"" = alle
+  TransitProvider(IHttpClient& http, ILogger& log, const char* stationId, int intervalMin,
+                  const char* via = nullptr);
   const char* name() const override { return "OeV"; }
   int intervalMinutes() const override { return intervalMin_; }
   bool fetch(time_t now) override;
@@ -100,6 +102,7 @@ class TransitProvider : public IDataProvider {
   ILogger& log_;
   const char* stationId_;
   int intervalMin_;
+  const char* via_;
   TransitData data_;
 };
 

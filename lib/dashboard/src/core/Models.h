@@ -53,8 +53,8 @@ struct PollenData {
   float dailyMax[kPollenTypes] = {NAN, NAN, NAN, NAN, NAN};
 };
 
-// Abfahrten einer OeV-Haltestelle
-constexpr int kMaxDepartures = 6;
+// Abfahrten einer OeV-Haltestelle (genug, damit nach Richtungsfilter noch 2 uebrig bleiben)
+constexpr int kMaxDepartures = 10;
 
 struct Departure {
   char category[6] = "";      // "B" (Bus), "T" (Tram), "S", "IR", ...

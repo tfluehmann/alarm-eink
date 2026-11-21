@@ -12,7 +12,8 @@ int selectUpcoming(const TransitData& data, time_t now, int leadMinutes, int max
   const time_t earliest = now + leadMinutes * 60L;
   int n = 0;
   for (int i = 0; i < data.count && i < kMaxDepartures && n < maxCount; i++) {
-    if (effectiveDeparture(data.departures[i]) >= earliest) outIdx[n++] = i;
+    const Departure& d = data.departures[i];
+    if (effectiveDeparture(d) >= earliest) outIdx[n++] = i;
   }
   return n;
 }

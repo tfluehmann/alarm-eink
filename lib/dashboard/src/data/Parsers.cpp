@@ -110,7 +110,20 @@ bool parsePollen(JsonVariantConst doc, PollenData& out) {
   return true;
 }
 
-bool parseStationboard(JsonVariantConst doc, TransitData& out) {
+namespace {
+bool contains(const char* text, const char* part) { return text && strstr(text, part); }
+
+// Faehrt die Fahrt in Richtung via (Ziel oder eine Haltestelle unterwegs)?
+bool passesVia(JsonVariantConst e, const char* via) {
+  if (!via || !*via) return true;
+  if (contains(e["to"] | "", via)) return true;
+  for (JsonVariantConst stop : e["passList"].as<JsonArrayConst>())
+    if (contains(stop["station"]["name"] | "", via)) return true;
+  return false;
+}
+}  // namespace
+
+bool parseStationboard(JsonVariantConst doc, TransitData& out, const char* via) {
   JsonArrayConst board = doc["stationboard"];
   if (board.isNull()) return false;
   TransitData t;
@@ -118,6 +131,7 @@ bool parseStationboard(JsonVariantConst doc, TransitData& out) {
     if (t.count >= kMaxDepartures) break;
     const long ts = e["stop"]["departureTimestamp"] | 0L;
     if (ts <= 0) continue;  // ohne Abfahrtszeit nicht anzeigbar
+    if (!passesVia(e, via)) continue;
     Departure& d = t.departures[t.count++];
     d.scheduled = ts;
     d.delayMin = e["stop"]["delay"] | 0;
@@ -150,7 +164,7 @@ void buildPollenFilter(JsonDocument& filter) {
   for (const char* key : kPollenKeys) filter["hourly"][key] = true;
 }
 
-void buildStationboardFilter(JsonDocument& filter) {
+void buildStationboardFilter(JsonDocument& filter, bool withPassList) {
   filter.clear();
   JsonObject e = filter["stationboard"].add<JsonObject>();  // gilt fuer alle Elemente
   e["category"] = true;
@@ -158,6 +172,7 @@ void buildStationboardFilter(JsonDocument& filter) {
   e["to"] = true;
   e["stop"]["departureTimestamp"] = true;
   e["stop"]["delay"] = true;
+  if (withPassList) e["passList"].add<JsonObject>()["station"]["name"] = true;
 }
 
 }  // namespace dash

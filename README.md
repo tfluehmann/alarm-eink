@@ -11,7 +11,7 @@ Zeigt auf einem 880×528 E-Ink-Display (schwarz/weiss/rot):
 - Pollenflug: stärkste Pollenart des Tages mit Stufe, z.B. „Birke stark“
   ([Open-Meteo Air Quality](https://open-meteo.com/en/docs/air-quality-api), Erle, Birke,
   Gräser, Beifuss, Ambrosia)
-- Die nächsten 2 ÖV-Abfahrten ab Zollikofen, Geisshubel mit Verspätung
+- Die nächsten 2 ÖV-Abfahrten ab Zollikofen, Geisshubel Richtung Unterzollikofen mit Verspätung
   ([transport.opendata.ch](https://transport.opendata.ch), kein API-Key)
 
 
@@ -61,7 +61,10 @@ Display leer, stell ihn auf die andere Position und starte das Board neu (Reset-
   „in X Min.“, weil das Bild bis zu 5 Minuten stehen bleibt. Abfahrten, die in weniger
   als `TRANSIT_WALK_MIN` (2) Minuten fahren, werden beim Zeichnen ausgeblendet. Vom Ziel
   wird `TRANSIT_STRIP_PREFIX` („Zollikofen, “) entfernt; ist es zu lang, wird nur der Teil
-  vor dem Komma gezeigt („Unterzollikofen“). Andere Haltestelle: Nummer über
+  vor dem Komma gezeigt („Unterzollikofen“).
+- Richtung: Es werden nur Fahrten gezeigt, deren Ziel oder Haltestellenliste
+  `TRANSIT_VIA` („Unterzollikofen“) enthält. So sind auch die Abendbusse dabei, die über
+  Unterzollikofen bis „Bern, Bahnhof“ fahren. `""` zeigt alle Richtungen. Andere Haltestelle: Nummer über
   `https://transport.opendata.ch/v1/locations?query=<Name>` suchen und in `config.h`
   bei `TRANSIT_STATION_ID` eintragen.
 - Pollen: Die Stufen (schwach/mässig/stark/sehr stark) sind je Pollenart verschieden und

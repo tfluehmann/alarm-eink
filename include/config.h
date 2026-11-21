@@ -25,6 +25,9 @@
 #define TRANSIT_STATION_ID   "8589048"        // Zollikofen, Geisshubel
 #define TRANSIT_STRIP_PREFIX "Zollikofen, "   // wird vom Ziel entfernt
 #define TRANSIT_WALK_MIN     2                // Abfahrten in weniger Minuten ausblenden
+// Richtung: nur Fahrten, deren Ziel oder Haltestellenliste diesen Text enthaelt
+// ("" = alle Richtungen). Abends fahren die Busse ueber Unterzollikofen bis Bern.
+#define TRANSIT_VIA          "Unterzollikofen"
 
 // Display-Update alle X Minuten. Das 3-Farben-Display braucht pro Update ~15-20 s
 // und flackert dabei; der Hersteller empfiehlt mindestens 3 Minuten Abstand.

@@ -25,7 +25,9 @@ bool parseYahooChart(JsonVariantConst doc, time_t now, QuoteData& out);
 bool parsePollen(JsonVariantConst doc, PollenData& out);
 
 // transport.opendata.ch /v1/stationboard. Leere Liste ist gueltig (z.B. nachts).
-bool parseStationboard(JsonVariantConst doc, TransitData& out);
+// via (optional): nur Fahrten behalten, deren Ziel oder eine Haltestelle der passList
+// diesen Text enthaelt (Richtungsfilter); nullptr/"" = alle.
+bool parseStationboard(JsonVariantConst doc, TransitData& out, const char* via = nullptr);
 
 // Query-Parameter-Namen der Pollenarten in PollenType-Reihenfolge ("alder_pollen", ...)
 const char* pollenApiKey(PollenType type);
@@ -35,6 +37,7 @@ const char* pollenApiKey(PollenType type);
 void buildOpenMeteoFilter(JsonDocument& filter);
 void buildYahooChartFilter(JsonDocument& filter);
 void buildPollenFilter(JsonDocument& filter);
-void buildStationboardFilter(JsonDocument& filter);
+// withPassList: Haltestellennamen der Fahrt behalten (fuer den Richtungsfilter)
+void buildStationboardFilter(JsonDocument& filter, bool withPassList = false);
 
 }  // namespace dash
