@@ -1,0 +1,28 @@
+#pragma once
+
+// ---------- Ort fuer das Wetter ----------
+#define LOCATION_NAME "Bern"
+#define LATITUDE      46.9480
+#define LONGITUDE     7.4474
+
+// ---------- Zeit ----------
+// Zeitzone Schweiz inkl. Sommerzeit
+#define TZ_INFO     "CET-1CEST,M3.5.0,M10.5.0/3"
+#define NTP_SERVER1 "ch.pool.ntp.org"
+#define NTP_SERVER2 "pool.ntp.org"
+
+// ---------- Update-Intervalle (Minuten) ----------
+#define WEATHER_INTERVAL_MIN 30
+#define BTC_INTERVAL_MIN     10
+#define SPX_INTERVAL_MIN     30
+#define GOLD_INTERVAL_MIN    30
+
+// Display-Update alle X Minuten. Das 3-Farben-Display braucht pro Update ~15-20 s
+// und flackert dabei; der Hersteller empfiehlt mindestens 3 Minuten Abstand.
+#define DISPLAY_INTERVAL_MIN 5
+
+// ---------- WLAN ----------
+// Sendeleistung. Niedriger = weniger Stromspitzen (hilft bei "Brownout"-Resets),
+// hoeher = mehr Reichweite. Moeglich z.B.: WIFI_POWER_8_5dBm, WIFI_POWER_11dBm,
+// WIFI_POWER_15dBm, WIFI_POWER_19_5dBm (Maximum)
+#define WIFI_TX_POWER WIFI_POWER_8_5dBm
