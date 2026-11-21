@@ -90,7 +90,7 @@ void test_clock_shows_time_date_and_current_weather() {
   ClockWidget(w, "Bern").draw(f.canvas, f.ctx);
   assertText(f.canvas, "18:45", 24, 122, Font::Logisoso92Digits, Align::Left, Color::Black);
   assertText(f.canvas, "Sa. 21. Nov 26", 26, 174, Font::HelvB18, Align::Left, Color::Black);
-  assertText(f.canvas, "Bern  ·  3.4 °C  ·  Bedeckt", 26, 220, Font::HelvR18, Align::Left,
+  assertText(f.canvas, "Bern  ·  3.4 °C  ·  Bedeckt", 26, 220, Font::HelvR14, Align::Left,
              Color::Black);
 }
 
@@ -111,7 +111,7 @@ void test_clock_date_leaves_room_for_transit() {
   TEST_ASSERT_TRUE(layout::kDateBaseline <
                    layout::kTransitFirstBaseline + layout::kTransitLineHeight);
   TEST_ASSERT_TRUE(layout::kTransitFirstBaseline + layout::kTransitLineHeight + 4 <
-                   layout::kCurrentWeatherBaseline - 18);
+                   layout::kCurrentWeatherBaseline - 14);
   // OeV endet vor der roten Trennlinie und beginnt unter der Pollen-Zeile
   TEST_ASSERT_TRUE(layout::kTransitRight < layout::kDividerX);
   TEST_ASSERT_TRUE(layout::kTransitFirstBaseline - 14 >
