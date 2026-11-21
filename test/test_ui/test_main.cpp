@@ -79,7 +79,7 @@ void test_clock_without_valid_time_shows_placeholder() {
   WeatherData w = sampleWeather();
   ClockWidget(w, "Bern").draw(f.canvas, ctx);
   assertText(f.canvas, "--:--", 24, 122, Font::Logisoso92Digits, Align::Left, Color::Black);
-  assertText(f.canvas, "Warte auf Zeit / WLAN ...", 26, 174, Font::HelvB18, Align::Left,
+  assertText(f.canvas, "Warte auf Zeit / WLAN ...", 26, 176, Font::HelvB18, Align::Left,
              Color::Black);
   TEST_ASSERT_EQUAL(2, (int)f.canvas.texts().size());  // kein Wetter ohne Zeit
 }
@@ -89,7 +89,7 @@ void test_clock_shows_time_date_and_current_weather() {
   WeatherData w = sampleWeather();
   ClockWidget(w, "Bern").draw(f.canvas, f.ctx);
   assertText(f.canvas, "18:45", 24, 122, Font::Logisoso92Digits, Align::Left, Color::Black);
-  assertText(f.canvas, "Sa. 21. Nov 26", 26, 174, Font::HelvB18, Align::Left, Color::Black);
+  assertText(f.canvas, "Sa. 21. Nov 26", 26, 176, Font::HelvB24, Align::Left, Color::Black);
   assertText(f.canvas, "Bern  ·  3.4 °C  ·  Bedeckt", 26, 220, Font::HelvR14, Align::Left,
              Color::Black);
 }
@@ -104,8 +104,8 @@ void test_clock_pads_hours_and_minutes() {
 }
 
 void test_clock_date_leaves_room_for_transit() {
-  // Längstes Kurzdatum ist auf dem Gerät ~165 px breit (HelvB18) -> endet vor den OeV-Zeilen
-  TEST_ASSERT_TRUE(layout::kDateX + 170 + 10 <= layout::kTransitX);
+  // Längstes Kurzdatum ist auf dem Gerät 226 px breit (HelvB24) -> endet vor den OeV-Zeilen
+  TEST_ASSERT_TRUE(layout::kDateX + 226 + 10 <= layout::kTransitX);
   // Datum liegt zwischen den beiden OeV-Zeilen, Wetterzeile darunter
   TEST_ASSERT_TRUE(layout::kDateBaseline > layout::kTransitFirstBaseline);
   TEST_ASSERT_TRUE(layout::kDateBaseline <

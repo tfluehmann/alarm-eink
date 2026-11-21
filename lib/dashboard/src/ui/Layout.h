@@ -11,7 +11,7 @@ constexpr int kHeight = 528;
 constexpr int kClockX = 24;
 constexpr int kClockBaseline = 122;
 constexpr int kDateX = 26;
-constexpr int kDateBaseline = 174;  // mittig zwischen den zwei OeV-Zeilen
+constexpr int kDateBaseline = 176;  // HelvB24, optisch mittig zwischen den zwei OeV-Zeilen
 constexpr int kCurrentWeatherBaseline = 220;
 
 // Senkrechte Trennlinie zwischen Uhr und Kursen

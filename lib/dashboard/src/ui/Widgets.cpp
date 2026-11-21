@@ -78,7 +78,7 @@ void ClockWidget::draw(ICanvas& c, const RenderContext& ctx) const {
   snprintf(buf, sizeof buf, "%02d:%02d", ctx.local.tm_hour, ctx.local.tm_min);
   c.drawText(kClockX, kClockBaseline, buf, Font::Logisoso92Digits, Align::Left, Color::Black);
 
-  c.drawText(kDateX, kDateBaseline, compactDate(ctx.local).c_str(), Font::HelvB18, Align::Left,
+  c.drawText(kDateX, kDateBaseline, compactDate(ctx.local).c_str(), Font::HelvB24, Align::Left,
              Color::Black);
 
   if (weather_.valid) {
