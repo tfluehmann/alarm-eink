@@ -79,7 +79,7 @@ void test_clock_without_valid_time_shows_placeholder() {
   WeatherData w = sampleWeather();
   ClockWidget(w, "Bern").draw(f.canvas, ctx);
   assertText(f.canvas, "--:--", 24, 122, Font::Logisoso92Digits, Align::Left, Color::Black);
-  assertText(f.canvas, "Warte auf Zeit / WLAN ...", 26, 176, Font::HelvB18, Align::Left,
+  assertText(f.canvas, "Warte auf Zeit / WLAN ...", 26, 174, Font::HelvB18, Align::Left,
              Color::Black);
   TEST_ASSERT_EQUAL(2, (int)f.canvas.texts().size());  // kein Wetter ohne Zeit
 }
@@ -89,7 +89,7 @@ void test_clock_shows_time_date_and_current_weather() {
   WeatherData w = sampleWeather();
   ClockWidget(w, "Bern").draw(f.canvas, f.ctx);
   assertText(f.canvas, "18:45", 24, 122, Font::Logisoso92Digits, Align::Left, Color::Black);
-  assertText(f.canvas, "Sa. 21. Nov 26", 26, 176, Font::HelvB18, Align::Left, Color::Black);
+  assertText(f.canvas, "Sa. 21. Nov 26", 26, 174, Font::HelvB18, Align::Left, Color::Black);
   assertText(f.canvas, "Bern  ·  3.4 °C  ·  Bedeckt", 26, 220, Font::HelvR18, Align::Left,
              Color::Black);
 }
@@ -112,8 +112,11 @@ void test_clock_date_leaves_room_for_transit() {
                    layout::kTransitFirstBaseline + layout::kTransitLineHeight);
   TEST_ASSERT_TRUE(layout::kTransitFirstBaseline + layout::kTransitLineHeight + 4 <
                    layout::kCurrentWeatherBaseline - 18);
-  // OeV endet vor der roten Trennlinie
+  // OeV endet vor der roten Trennlinie und beginnt unter der Pollen-Zeile
   TEST_ASSERT_TRUE(layout::kTransitRight < layout::kDividerX);
+  TEST_ASSERT_TRUE(layout::kTransitFirstBaseline - 14 >
+                   layout::kOutdoorFirstBaseline + 2 * layout::kOutdoorLineHeight + 4);
+  TEST_ASSERT_EQUAL(layout::kOutdoorLabelX, layout::kTransitX);
   Fixture f;
   WeatherData w;
   ClockWidget(w, "Bern").draw(f.canvas, f.ctx);
@@ -571,25 +574,50 @@ static TransitData sampleTransit() {
 
 void test_transit_shows_next_two_reachable_departures() {
   Fixture f;
+  f.canvas.charWidth = 6;  // naeher an echten Breiten (~7-8 px pro Zeichen)
   TransitData t = sampleTransit();
   TransitWidget(t, "Zollikofen, ", 2).draw(f.canvas, f.ctx);
-  // Zeile 1: Ziel zu breit -> Teil vor dem Komma
-  assertText(f.canvas, "18:55 +2'", 538, 162, Font::HelvB14, Align::Right, Color::Black);
-  assertText(f.canvas, "Unterzollikofen", 252, 162, Font::HelvR14, Align::Left, Color::Black);
-  // Zeile 2: Praefix entfernt
-  assertText(f.canvas, "18:59", 538, 188, Font::HelvB14, Align::Right, Color::Black);
-  assertText(f.canvas, "Hirzenfeld", 252, 188, Font::HelvR14, Align::Left, Color::Black);
-  // Liniennummer rot, je Zeile einmal
+  // Zeile 1: Platz fuer Ziel = 538 - 54 ("18:55 +2'") - 8 - 348 = 128 px;
+  // "Unterzollikofen, Bahnhof" (144 px) zu breit -> Teil vor dem Komma (90 px)
+  assertText(f.canvas, "Unterzollikofen", 348, 154, Font::HelvR14, Align::Left, Color::Black);
+  // Abfahrtszeit direkt hinter dem Ziel: 348 + 90 + 8
+  assertText(f.canvas, "18:55 +2'", 446, 154, Font::HelvB14, Align::Left, Color::Black);
+  // Zeile 2: Praefix entfernt, Zeit hinter "Hirzenfeld" (60 px)
+  assertText(f.canvas, "Hirzenfeld", 348, 180, Font::HelvR14, Align::Left, Color::Black);
+  assertText(f.canvas, "18:59", 416, 180, Font::HelvB14, Align::Left, Color::Black);
+  // Liniennummer rot unter den Bezeichnungen Sonne/UV/Pollen, je Zeile einmal
   int lines = 0;
   for (const Op* op : f.canvas.texts())
     if (op->text == "34") {
       lines++;
-      TEST_ASSERT_EQUAL(214, op->x);
+      TEST_ASSERT_EQUAL(layout::kOutdoorLabelX, op->x);
       TEST_ASSERT_TRUE(op->color == Color::Accent);
       TEST_ASSERT_TRUE(op->font == Font::HelvB14);
     }
   TEST_ASSERT_EQUAL(2, lines);
   TEST_ASSERT_EQUAL(6, (int)f.canvas.texts().size());
+}
+
+void test_transit_time_never_passes_divider() {
+  // Fake-Breite 10 px pro Byte: lange Ziele werden gekuerzt, bis Ziel + Zeit passen
+  Fixture f;
+  TransitData t = sampleTransit();
+  TransitWidget(t, "Zollikofen, ", 2).draw(f.canvas, f.ctx);
+  for (const Op* op : f.canvas.texts()) {
+    const int right = op->x + f.canvas.textWidth(op->text.c_str(), op->font);
+    TEST_ASSERT_TRUE_MESSAGE(right <= layout::kTransitRight, op->text.c_str());
+  }
+  const Op* time = f.canvas.findText("18:55 +2'");
+  TEST_ASSERT_NOT_NULL(time);
+  // Ziel wurde gekuerzt (kleinere Schrift, ".."), Zeit direkt dahinter
+  const Op* dest = nullptr;
+  for (const Op* op : f.canvas.texts())
+    if (op->x == layout::kTransitDestX && op->y == layout::kTransitFirstBaseline) dest = op;
+  TEST_ASSERT_NOT_NULL(dest);
+  TEST_ASSERT_TRUE(dest->font == Font::HelvR12);
+  TEST_ASSERT_TRUE(dest->text.size() > 2 && dest->text.substr(dest->text.size() - 2) == "..");
+  TEST_ASSERT_EQUAL(layout::kTransitDestX + (int)dest->text.size() * 10 + layout::kTransitGap,
+                    time->x);
 }
 
 void test_transit_uses_render_time_not_wall_clock() {
@@ -609,30 +637,36 @@ void test_transit_truncates_long_destination_utf8_safe() {
   Departure& d = t.departures[t.count++];
   strcpy(d.category, "S");
   strcpy(d.line, "7");
-  strcpy(d.destination, "ABCDEFGHIJKLM\xC3\xBCXYZ");  // 18 Bytes, kein Komma
+  strcpy(d.destination, "ABCDEFGHIJKL\xC3\xBCXYZ");  // 17 Bytes, kein Komma
   d.scheduled = kNow + 600;
-  TransitWidget(t, "", 0).draw(f.canvas, f.ctx);
-  // Platz: 538 - 50 ("18:55") - 10 - 252 = 226 px -> 22 Bytes; Text hat 18 -> passt
-  TEST_ASSERT_NOT_NULL(f.canvas.findText("ABCDEFGHIJKLM\xC3\xBCXYZ"));
-  TEST_ASSERT_NOT_NULL(f.canvas.findText("S7"));
+
+  fake::Canvas wide;
+  wide.charWidth = 6;  // Platz: 538 - 30 ("18:55") - 8 - 348 = 152 px; Text 102 px -> passt
+  TransitWidget(t, "", 0).draw(wide, f.ctx);
+  TEST_ASSERT_NOT_NULL(wide.findText("ABCDEFGHIJKL\xC3\xBCXYZ"));
+  TEST_ASSERT_NOT_NULL(wide.findText("S7"));
 
   fake::Canvas narrow;
-  narrow.charWidth = 13;  // Platz: 538 - 65 - 10 - 252 = 211 px -> max. 16 Bytes inkl. ".."
+  narrow.charWidth = 9;  // Platz: 538 - 45 - 8 - 348 = 137 px -> max. 15 Bytes inkl. ".."
   TransitWidget(t, "", 0).draw(narrow, f.ctx);
   const Op* dest = nullptr;
   for (const Op* op : narrow.texts())
-    if (op->x == 252) dest = op;
+    if (op->x == layout::kTransitDestX) dest = op;
   TEST_ASSERT_NOT_NULL(dest);
   TEST_ASSERT_TRUE(dest->font == Font::HelvR12);
-  // Naives Abschneiden auf 14 Bytes + ".." passte auch, würde aber das "ü" halbieren
-  TEST_ASSERT_EQUAL_STRING("ABCDEFGHIJKLM..", dest->text.c_str());
+  // Naives Abschneiden auf 13 Bytes + ".." passte auch, wuerde aber das "ü" halbieren
+  TEST_ASSERT_EQUAL_STRING("ABCDEFGHIJKL..", dest->text.c_str());
+  // Zeit folgt direkt dem gekuerzten Ziel
+  const Op* time = narrow.findText("18:55");
+  TEST_ASSERT_NOT_NULL(time);
+  TEST_ASSERT_EQUAL(layout::kTransitDestX + 14 * 9 + layout::kTransitGap, time->x);
 }
 
 void test_transit_without_data_or_departures() {
   Fixture f;
   TransitData t;
   TransitWidget(t, "", 2).draw(f.canvas, f.ctx);
-  assertText(f.canvas, "ÖV: keine Daten", 214, 162, Font::HelvR14, Align::Left, Color::Black);
+  assertText(f.canvas, "ÖV: keine Daten", 312, 154, Font::HelvR14, Align::Left, Color::Black);
 
   fake::Canvas c2;
   TransitData empty;
@@ -683,6 +717,7 @@ int main() {
   RUN_TEST(test_outdoor_ignores_stale_forecast_after_midnight);
   RUN_TEST(test_outdoor_missing_uv_or_sun_of_today);
   RUN_TEST(test_transit_shows_next_two_reachable_departures);
+  RUN_TEST(test_transit_time_never_passes_divider);
   RUN_TEST(test_transit_uses_render_time_not_wall_clock);
   RUN_TEST(test_transit_truncates_long_destination_utf8_safe);
   RUN_TEST(test_transit_without_data_or_departures);

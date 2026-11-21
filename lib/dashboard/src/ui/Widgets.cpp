@@ -222,18 +222,22 @@ void TransitWidget::draw(ICanvas& c, const RenderContext& ctx) const {
     } else {
       snprintf(when, sizeof when, "%02d:%02d", dep.tm_hour, dep.tm_min);
     }
-    c.drawText(kTransitRight, y, when, Font::HelvB14, Align::Right, Color::Black);
 
     // Ziel: Praefix weg; zu lang -> Teil vor dem Komma; immer noch zu lang -> kleiner + kuerzen
-    const int maxWidth = kTransitRight - c.textWidth(when, Font::HelvB14) - 10 - kTransitDestX;
+    const int maxWidth =
+        kTransitRight - c.textWidth(when, Font::HelvB14) - kTransitGap - kTransitDestX;
     std::string dest = stripPrefix(d.destination, stripPrefix_);
-    if (c.textWidth(dest.c_str(), Font::HelvR14) > maxWidth) dest = beforeComma(dest.c_str());
-    if (c.textWidth(dest.c_str(), Font::HelvR14) <= maxWidth) {
-      c.drawText(kTransitDestX, y, dest.c_str(), Font::HelvR14, Align::Left, Color::Black);
-    } else {
-      c.drawText(kTransitDestX, y, truncateToWidth(c, dest, maxWidth).c_str(), Font::HelvR12,
-                 Align::Left, Color::Black);
+    Font destFont = Font::HelvR14;
+    if (c.textWidth(dest.c_str(), destFont) > maxWidth) dest = beforeComma(dest.c_str());
+    if (c.textWidth(dest.c_str(), destFont) > maxWidth) {
+      dest = truncateToWidth(c, dest, maxWidth);
+      destFont = Font::HelvR12;
     }
+    c.drawText(kTransitDestX, y, dest.c_str(), destFont, Align::Left, Color::Black);
+
+    // Abfahrtszeit direkt hinter dem Ziel
+    const int timeX = kTransitDestX + c.textWidth(dest.c_str(), destFont) + kTransitGap;
+    c.drawText(timeX, y, when, Font::HelvB14, Align::Left, Color::Black);
   }
 }
 

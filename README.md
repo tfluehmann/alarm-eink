@@ -2,8 +2,7 @@
 
 Zeigt auf einem 880×528 E-Ink-Display (schwarz/weiss/rot):
 
-- Uhrzeit (alle 5 Minuten aktualisiert) und kurzes Datum auf Deutsch („Sa. 21. Nov 26“),
-  rechts daneben die ÖV-Abfahrten
+- Uhrzeit (alle 5 Minuten aktualisiert) und kurzes Datum auf Deutsch („Sa. 21. Nov 26“)
 - Aktuelles Wetter und 5-Tage-Prognose für Bern ([Open-Meteo](https://open-meteo.com), kein API-Key)
 - Bitcoin in USD/CHF mit 24h-Änderung ([CoinGecko](https://www.coingecko.com), kein API-Key)
 - S&P 500: Schlusskurs des letzten Handelstags mit Tagesänderung (Yahoo Finance)
@@ -12,7 +11,8 @@ Zeigt auf einem 880×528 E-Ink-Display (schwarz/weiss/rot):
 - Pollenflug: stärkste Pollenart des Tages mit Stufe, z.B. „Birke stark“
   ([Open-Meteo Air Quality](https://open-meteo.com/en/docs/air-quality-api), Erle, Birke,
   Gräser, Beifuss, Ambrosia)
-- Die nächsten 2 ÖV-Abfahrten ab Zollikofen, Geisshubel Richtung Unterzollikofen mit Verspätung
+- Die nächsten 2 ÖV-Abfahrten ab Zollikofen, Geisshubel Richtung Unterzollikofen mit Verspätung,
+  unter Sonne/UV/Pollen (Linie, Ziel, direkt dahinter die Abfahrtszeit)
   ([transport.opendata.ch](https://transport.opendata.ch), kein API-Key)
 
 

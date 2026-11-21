@@ -77,7 +77,7 @@ class OutdoorWidget : public IWidget {
   const PollenData& pollen_;
 };
 
-// Naechste OeV-Abfahrten: Linie (rot), Ziel, Abfahrtszeit mit Verspaetung
+// Naechste OeV-Abfahrten: Linie (rot), Ziel, direkt dahinter Abfahrtszeit mit Verspaetung
 class TransitWidget : public IWidget {
  public:
   // stripPrefix: wird vom Ziel entfernt (z.B. "Zollikofen, "); leadMinutes: Fussweg,
