@@ -24,7 +24,7 @@ void Dashboard::tick() {
   const bool timeValid = isPlausibleTime(now);
 
   if (redraw_.shouldRedraw(local.tm_min, timeValid)) {
-    const RenderContext ctx{local, timeValid, clock_};
+    const RenderContext ctx{local, timeValid, clock_, now};
     display_.show(screen_, ctx);
     redraw_.markDrawn(local.tm_min, timeValid);
   }

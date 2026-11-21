@@ -1,5 +1,5 @@
 // Reine Logik: Formatierung, Kalender, deutsche Texte, Wettercodes, Prognose-Tage,
-// Zeitplanung und Auswahl des Yahoo-Schlusskurses.
+// Zeitplanung, Auswahl des Yahoo-Schlusskurses, UV-/Pollen-Stufen und OeV-Abfahrten.
 
 #include <unity.h>
 
@@ -8,10 +8,12 @@
 #include <string>
 
 #include "core/CivilDate.h"
+#include "core/Exposure.h"
 #include "core/Forecast.h"
 #include "core/Format.h"
 #include "core/GermanText.h"
 #include "core/Scheduling.h"
+#include "core/Transit.h"
 #include "core/WeatherCode.h"
 #include "core/YahooClose.h"
 
@@ -409,6 +411,134 @@ void test_interval_elapsed_ignores_retry_wait() {
   TEST_ASSERT_FALSE(isIntervalElapsed(s, 30, now));
 }
 
+// ====================================================================== UV / Pollen
+
+void test_uv_category_uses_rounded_who_scale() {
+  ASSERT_STR("niedrig", uvCategory(0.0f));
+  ASSERT_STR("niedrig", uvCategory(2.49f));
+  ASSERT_STR("mässig", uvCategory(2.5f));  // wird als "3" angezeigt
+  ASSERT_STR("mässig", uvCategory(5.4f));
+  ASSERT_STR("hoch", uvCategory(6.0f));
+  ASSERT_STR("hoch", uvCategory(7.4f));
+  ASSERT_STR("sehr hoch", uvCategory(8.0f));
+  ASSERT_STR("sehr hoch", uvCategory(10.4f));
+  ASSERT_STR("extrem", uvCategory(10.5f));
+  ASSERT_STR("-", uvCategory(NAN));
+}
+
+void test_pollen_level_thresholds_per_type() {
+  TEST_ASSERT_TRUE(pollenLevel(PollenType::Birch, NAN) == PollenLevel::None);
+  TEST_ASSERT_TRUE(pollenLevel(PollenType::Birch, 0.9f) == PollenLevel::None);
+  TEST_ASSERT_TRUE(pollenLevel(PollenType::Birch, 1.0f) == PollenLevel::Weak);
+  TEST_ASSERT_TRUE(pollenLevel(PollenType::Birch, 9.9f) == PollenLevel::Weak);
+  TEST_ASSERT_TRUE(pollenLevel(PollenType::Birch, 10.0f) == PollenLevel::Moderate);
+  TEST_ASSERT_TRUE(pollenLevel(PollenType::Alder, 70.0f) == PollenLevel::Strong);
+  TEST_ASSERT_TRUE(pollenLevel(PollenType::Alder, 300.0f) == PollenLevel::VeryStrong);
+  // Gräser: tiefere Schwellen als Bäume
+  TEST_ASSERT_TRUE(pollenLevel(PollenType::Grass, 20.0f) == PollenLevel::Moderate);
+  TEST_ASSERT_TRUE(pollenLevel(PollenType::Grass, 50.0f) == PollenLevel::Strong);
+  TEST_ASSERT_TRUE(pollenLevel(PollenType::Grass, 150.0f) == PollenLevel::VeryStrong);
+  // Kräuter (Beifuss, Ambrosia): noch tiefer
+  TEST_ASSERT_TRUE(pollenLevel(PollenType::Ragweed, 6.0f) == PollenLevel::Moderate);
+  TEST_ASSERT_TRUE(pollenLevel(PollenType::Mugwort, 15.0f) == PollenLevel::Strong);
+  TEST_ASSERT_TRUE(pollenLevel(PollenType::Mugwort, 50.0f) == PollenLevel::VeryStrong);
+}
+
+void test_pollen_texts() {
+  ASSERT_STR("keine", pollenLevelText(PollenLevel::None));
+  ASSERT_STR("schwach", pollenLevelText(PollenLevel::Weak));
+  ASSERT_STR("mässig", pollenLevelText(PollenLevel::Moderate));
+  ASSERT_STR("stark", pollenLevelText(PollenLevel::Strong));
+  ASSERT_STR("sehr stark", pollenLevelText(PollenLevel::VeryStrong));
+  ASSERT_STR("Erle", pollenName(PollenType::Alder));
+  ASSERT_STR("Birke", pollenName(PollenType::Birch));
+  ASSERT_STR("Gräser", pollenName(PollenType::Grass));
+  ASSERT_STR("Beifuss", pollenName(PollenType::Mugwort));
+  ASSERT_STR("Ambrosia", pollenName(PollenType::Ragweed));
+}
+
+void test_strongest_pollen_compares_levels_not_raw_values() {
+  PollenData p;
+  p.dailyMax[static_cast<int>(PollenType::Birch)] = 40.0f;  // mässig
+  p.dailyMax[static_cast<int>(PollenType::Grass)] = 60.0f;  // stark (trotz kleinerem Abstand)
+  PollenSummary s = strongestPollen(p);
+  TEST_ASSERT_TRUE(s.level == PollenLevel::Strong);
+  TEST_ASSERT_TRUE(s.type == PollenType::Grass);
+
+  // Gleichstand: erste Art in Aufzählungsreihenfolge
+  PollenData tie;
+  tie.dailyMax[static_cast<int>(PollenType::Alder)] = 12.0f;
+  tie.dailyMax[static_cast<int>(PollenType::Birch)] = 60.0f;
+  s = strongestPollen(tie);
+  TEST_ASSERT_TRUE(s.level == PollenLevel::Moderate);
+  TEST_ASSERT_TRUE(s.type == PollenType::Alder);
+
+  PollenData none;  // alles NAN
+  TEST_ASSERT_TRUE(strongestPollen(none).level == PollenLevel::None);
+}
+
+// ====================================================================== OeV
+
+static Departure dep(const char* cat, const char* line, const char* to, time_t ts, int delay) {
+  Departure d;
+  strcpy(d.category, cat);
+  strcpy(d.line, line);
+  strcpy(d.destination, to);
+  d.scheduled = ts;
+  d.delayMin = delay;
+  return d;
+}
+
+void test_transit_select_skips_departed_and_too_close() {
+  const time_t now = 1795289400;  // 20:30 MEZ
+  TransitData t;
+  t.valid = true;
+  t.departures[t.count++] = dep("B", "34", "A", now - 120, 0);     // weg
+  t.departures[t.count++] = dep("B", "34", "B", now + 60, 0);      // in 1 Min.: zu knapp
+  t.departures[t.count++] = dep("B", "34", "C", now - 60, 3);      // 2 Min. Verspätung: noch da
+  t.departures[t.count++] = dep("B", "34", "D", now + 5 * 60, 0);
+  t.departures[t.count++] = dep("B", "34", "E", now + 9 * 60, 0);
+  int idx[2];
+  TEST_ASSERT_EQUAL(2, selectUpcoming(t, now, 2, 2, idx));
+  TEST_ASSERT_EQUAL(2, idx[0]);
+  TEST_ASSERT_EQUAL(3, idx[1]);
+  // ohne Fussweg zählt auch die Abfahrt in 1 Min.
+  TEST_ASSERT_EQUAL(2, selectUpcoming(t, now, 0, 2, idx));
+  TEST_ASSERT_EQUAL(1, idx[0]);
+  TEST_ASSERT_EQUAL(2, idx[1]);
+}
+
+void test_transit_select_handles_invalid_and_exhausted_data() {
+  int idx[2] = {-1, -1};
+  TransitData invalid;
+  TEST_ASSERT_EQUAL(0, selectUpcoming(invalid, 0, 0, 2, idx));
+  TransitData t;
+  t.valid = true;
+  t.departures[t.count++] = dep("B", "34", "A", 1000, 0);
+  TEST_ASSERT_EQUAL(0, selectUpcoming(t, 5000, 0, 2, idx));
+  TEST_ASSERT_EQUAL(1, selectUpcoming(t, 0, 0, 2, idx));
+  TEST_ASSERT_EQUAL(1000 + 120, effectiveDeparture(dep("B", "1", "x", 1000, 2)));
+}
+
+void test_transit_line_label_and_destination_helpers() {
+  ASSERT_STR("34", lineLabel(dep("B", "34", "", 0, 0)));
+  ASSERT_STR("9", lineLabel(dep("T", "9", "", 0, 0)));
+  ASSERT_STR("S7", lineLabel(dep("S", "7", "", 0, 0)));
+  ASSERT_STR("IR15", lineLabel(dep("IR", "15", "", 0, 0)));
+  ASSERT_STR("12", lineLabel(dep("", "12", "", 0, 0)));
+
+  ASSERT_STR("Hirzenfeld", stripPrefix("Zollikofen, Hirzenfeld", "Zollikofen, "));
+  ASSERT_STR("Unterzollikofen, Bahnhof", stripPrefix("Unterzollikofen, Bahnhof", "Zollikofen, "));
+  ASSERT_STR("Zollikofen, ", stripPrefix("Zollikofen, ", "Zollikofen, "));  // nie leer
+  ASSERT_STR("Bern", stripPrefix("Bern", ""));
+  ASSERT_STR("Bern", stripPrefix("Bern", nullptr));
+  ASSERT_STR("", stripPrefix(nullptr, "x"));
+
+  ASSERT_STR("Unterzollikofen", beforeComma("Unterzollikofen, Bahnhof"));
+  ASSERT_STR("Bern", beforeComma("Bern"));
+  ASSERT_STR("", beforeComma(nullptr));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_formatNumber_large_values_are_not_truncated);
@@ -452,5 +582,12 @@ int main() {
   RUN_TEST(test_yahoo_needs_two_completed_bars);
   RUN_TEST(test_yahoo_without_trading_period_takes_last_bar);
   RUN_TEST(test_yahoo_negative_change);
+  RUN_TEST(test_uv_category_uses_rounded_who_scale);
+  RUN_TEST(test_pollen_level_thresholds_per_type);
+  RUN_TEST(test_pollen_texts);
+  RUN_TEST(test_strongest_pollen_compares_levels_not_raw_values);
+  RUN_TEST(test_transit_select_skips_departed_and_too_close);
+  RUN_TEST(test_transit_select_handles_invalid_and_exhausted_data);
+  RUN_TEST(test_transit_line_label_and_destination_helpers);
   return UNITY_END();
 }

@@ -1,4 +1,4 @@
-// E-Ink Dashboard: Uhrzeit, Datum, 5-Tage-Wetter, Bitcoin, S&P 500, Gold
+// E-Ink Dashboard: Uhrzeit, Datum, Wetter, Sonne/UV/Pollen, Bitcoin, S&P 500, Gold, OeV
 // Hardware: HINK-E075A07-A0 (7.5", 880x528, schwarz/weiss/rot, SSD1677) + Waveshare ESP32 Driver Board
 //
 // Diese Datei ist nur die "Composition Root": Sie verdrahtet die Hardware-Adapter
@@ -38,15 +38,19 @@ static BitcoinProvider bitcoin(http, logger, BTC_INTERVAL_MIN);
 static YahooQuoteProvider sp500(http, logger, "%5EGSPC", "S&P 500", SPX_INTERVAL_MIN);
 // Gold-Future (COMEX), USD pro Feinunze. Handelstag 06:00-05:59 Schweizer Zeit.
 static YahooQuoteProvider gold(http, logger, "GC%3DF", "Gold", GOLD_INTERVAL_MIN);
+static PollenProvider pollen(http, logger, LATITUDE, LONGITUDE, POLLEN_INTERVAL_MIN);
+static TransitProvider transit(http, logger, TRANSIT_STATION_ID, TRANSIT_INTERVAL_MIN);
 static FetchCoordinator fetcher(network, systemClock, logger);
 
 // ---------- Bildschirm (Zeichen-Reihenfolge = Registrier-Reihenfolge) ----------
 static ClockWidget clockWidget(weather.data(), LOCATION_NAME);
+static OutdoorWidget outdoorWidget(weather.data(), pollen.data());
 static RectWidget divider(layout::kDividerX, layout::kDividerY, layout::kDividerW,
                           layout::kDividerH, Color::Accent);
 static BitcoinWidget bitcoinWidget(bitcoin.data(), layout::marketBlockY(0));
 static QuoteWidget sp500Widget(sp500.data(), layout::marketBlockY(1), "S&P 500", "");
 static QuoteWidget goldWidget(gold.data(), layout::marketBlockY(2), "Gold (Unze)", "$ ");
+static TransitWidget transitWidget(transit.data(), TRANSIT_STRIP_PREFIX, TRANSIT_WALK_MIN);
 static ForecastWidget forecastWidget(weather.data());
 static StatusWidget statusWidget(network, fetcher);
 static Screen screen;
@@ -66,12 +70,16 @@ void setup() {
   fetcher.add(bitcoin);
   fetcher.add(sp500);
   fetcher.add(gold);
+  fetcher.add(pollen);
+  fetcher.add(transit);
 
   screen.add(clockWidget);
+  screen.add(outdoorWidget);
   screen.add(divider);
   screen.add(bitcoinWidget);
   screen.add(sp500Widget);
   screen.add(goldWidget);
+  screen.add(transitWidget);
   screen.add(forecastWidget);
   screen.add(statusWidget);
 

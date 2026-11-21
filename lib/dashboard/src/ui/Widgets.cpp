@@ -5,9 +5,11 @@
 #include <string>
 
 #include "core/CivilDate.h"
+#include "core/Exposure.h"
 #include "core/Forecast.h"
 #include "core/Format.h"
 #include "core/GermanText.h"
+#include "core/Transit.h"
 #include "core/WeatherCode.h"
 #include "ui/Layout.h"
 #include "ui/WeatherIcons.h"
@@ -20,16 +22,35 @@ namespace {
 const char* const kNoData = "keine Daten";
 
 void heading(ICanvas& c, int y0, const char* title) {
-  c.drawText(kMarketX, y0 + 20, title, Font::HelvB14, Align::Left, Color::Accent);
+  c.drawText(kMarketX, y0 + 28, title, Font::HelvB14, Align::Left, Color::Accent);
 }
 void mainValue(ICanvas& c, int y0, const std::string& value) {
-  c.drawText(kMarketX, y0 + 50, value.c_str(), Font::HelvB24, Align::Left, Color::Black);
+  c.drawText(kMarketRight, y0 + 28, value.c_str(), Font::HelvB24, Align::Right, Color::Black);
 }
 void noData(ICanvas& c, int y0) {
-  c.drawText(kMarketX, y0 + 50, kNoData, Font::HelvR18, Align::Left, Color::Black);
+  c.drawText(kMarketRight, y0 + 28, kNoData, Font::HelvR18, Align::Right, Color::Black);
 }
 void subLine(ICanvas& c, int y0, const std::string& text) {
-  c.drawText(kMarketX, y0 + 72, text.c_str(), Font::HelvR14, Align::Left, Color::Black);
+  c.drawText(kMarketX, y0 + 50, text.c_str(), Font::HelvR14, Align::Left, Color::Black);
+}
+
+// HelvR14, bei Platzmangel HelvR12
+Font fittingFont(ICanvas& c, const char* text, int maxWidth) {
+  return c.textWidth(text, Font::HelvR14) <= maxWidth ? Font::HelvR14 : Font::HelvR12;
+}
+
+// Kuerzt UTF-8-Text (HelvR12) mit ".." auf maxWidth, ohne Multibyte-Zeichen zu zerschneiden.
+std::string truncateToWidth(ICanvas& c, std::string text, int maxWidth) {
+  if (c.textWidth(text.c_str(), Font::HelvR12) <= maxWidth) return text;
+  while (!text.empty()) {
+    do {
+      text.pop_back();
+    } while (!text.empty() && (static_cast<unsigned char>(text.back()) & 0xC0) == 0x80);
+    if (!text.empty() && static_cast<unsigned char>(text.back()) >= 0xC0) text.pop_back();
+    const std::string candidate = text + "..";
+    if (c.textWidth(candidate.c_str(), Font::HelvR12) <= maxWidth) return candidate;
+  }
+  return "";
 }
 
 // Temperatur ohne Einheit ("%.0f" bzw. "%.1f"), fehlender Wert -> "-"
@@ -129,6 +150,90 @@ void ForecastWidget::draw(ICanvas& c, const RenderContext& ctx) const {
     if (d.rain >= 0) {
       snprintf(buf, sizeof buf, "Regen %d %%", d.rain);
       c.drawText(cx, top + 252, buf, Font::HelvR12, Align::Center, Color::Black);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Sonne / UV / Pollen
+void OutdoorWidget::draw(ICanvas& c, const RenderContext& ctx) const {
+  // Werte von heute aus der Prognose (nach Mitternacht nicht mehr den Vortag zeigen)
+  const DayForecast* today = nullptr;
+  if (weather_.valid && ctx.timeValid) {
+    const CivilDate date = civilFromTm(ctx.local);
+    const DayForecast& d = weather_.days[findForecastStart(weather_.days, kForecastDays, date)];
+    CivilDate dayDate;
+    if (parseIsoDate(d.date, dayDate) && dayDate == date) today = &d;
+  }
+
+  char sun[24], uv[24], pollen[40];
+  if (today && today->sunrise[0] && today->sunset[0]) {
+    snprintf(sun, sizeof sun, "%s - %s", today->sunrise, today->sunset);
+  } else {
+    snprintf(sun, sizeof sun, "%s", kMissingValue);
+  }
+  if (today && std::isfinite(today->uvMax)) {
+    snprintf(uv, sizeof uv, "%.0f %s", today->uvMax, uvCategory(today->uvMax));
+  } else {
+    snprintf(uv, sizeof uv, "%s", kMissingValue);
+  }
+  if (pollen_.valid) {
+    const PollenSummary top = strongestPollen(pollen_);
+    if (top.level == PollenLevel::None) {
+      snprintf(pollen, sizeof pollen, "%s", pollenLevelText(PollenLevel::None));
+    } else {
+      snprintf(pollen, sizeof pollen, "%s %s", pollenName(top.type), pollenLevelText(top.level));
+    }
+  } else {
+    snprintf(pollen, sizeof pollen, "%s", kMissingValue);
+  }
+
+  const char* labels[] = {"Sonne", "UV", "Pollen"};
+  const char* values[] = {sun, uv, pollen};
+  for (int i = 0; i < 3; i++) {
+    const int y = kOutdoorFirstBaseline + i * kOutdoorLineHeight;
+    c.drawText(kOutdoorLabelX, y, labels[i], Font::HelvB14, Align::Left, Color::Accent);
+    c.drawText(kOutdoorValueX, y, values[i], fittingFont(c, values[i], kOutdoorValueMaxWidth),
+               Align::Left, Color::Black);
+  }
+}
+
+// ---------------------------------------------------------------- OeV
+void TransitWidget::draw(ICanvas& c, const RenderContext& ctx) const {
+  const int y0 = kTransitFirstBaseline;
+  if (!data_.valid || !ctx.timeValid) {
+    c.drawText(kTransitX, y0, "ÖV: keine Daten", Font::HelvR14, Align::Left, Color::Black);
+    return;
+  }
+  int idx[kTransitRows];
+  const int n = selectUpcoming(data_, ctx.now, leadMinutes_, kTransitRows, idx);
+  if (n == 0) {
+    c.drawText(kTransitX, y0, "Keine Abfahrten", Font::HelvR14, Align::Left, Color::Black);
+    return;
+  }
+  for (int row = 0; row < n; row++) {
+    const Departure& d = data_.departures[idx[row]];
+    const int y = y0 + row * kTransitLineHeight;
+
+    c.drawText(kTransitX, y, lineLabel(d).c_str(), Font::HelvB14, Align::Left, Color::Accent);
+
+    const struct tm dep = ctx.clock.toLocal(d.scheduled);
+    char when[24];
+    if (d.delayMin > 0) {
+      snprintf(when, sizeof when, "%02d:%02d +%d'", dep.tm_hour, dep.tm_min, d.delayMin);
+    } else {
+      snprintf(when, sizeof when, "%02d:%02d", dep.tm_hour, dep.tm_min);
+    }
+    c.drawText(kTransitRight, y, when, Font::HelvB14, Align::Right, Color::Black);
+
+    // Ziel: Praefix weg; zu lang -> Teil vor dem Komma; immer noch zu lang -> kleiner + kuerzen
+    const int maxWidth = kTransitRight - c.textWidth(when, Font::HelvB14) - 10 - kTransitDestX;
+    std::string dest = stripPrefix(d.destination, stripPrefix_);
+    if (c.textWidth(dest.c_str(), Font::HelvR14) > maxWidth) dest = beforeComma(dest.c_str());
+    if (c.textWidth(dest.c_str(), Font::HelvR14) <= maxWidth) {
+      c.drawText(kTransitDestX, y, dest.c_str(), Font::HelvR14, Align::Left, Color::Black);
+    } else {
+      c.drawText(kTransitDestX, y, truncateToWidth(c, dest, maxWidth).c_str(), Font::HelvR12,
+                 Align::Left, Color::Black);
     }
   }
 }

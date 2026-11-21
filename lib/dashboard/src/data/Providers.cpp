@@ -2,6 +2,7 @@
 
 #include <cstdio>
 
+#include "core/Exposure.h"
 #include "core/TimeValidity.h"
 #include "data/Parsers.h"
 
@@ -18,6 +19,7 @@ void WeatherProvider::buildUrl(char* out, size_t len) const {
            "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
            "&current=temperature_2m,weather_code"
            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+           ",sunrise,sunset,uv_index_max"
            "&timezone=auto&forecast_days=%d",
            latitude_, longitude_, kForecastDays);
 }
@@ -76,6 +78,68 @@ bool YahooQuoteProvider::fetch(time_t now) {
   if (!http_.getJson(url, doc, &filter)) return false;
   if (!parseYahooChart(doc.as<JsonVariantConst>(), now, data_)) return false;
   log_.logf("%s: %.2f (%+.2f%%)\n", name_, data_.close, data_.changePct);
+  return true;
+}
+
+// ---------------------------------------------------------------- Pollen
+PollenProvider::PollenProvider(IHttpClient& http, ILogger& log, double latitude, double longitude,
+                               int intervalMin)
+    : http_(http), log_(log), latitude_(latitude), longitude_(longitude),
+      intervalMin_(intervalMin) {}
+
+void PollenProvider::buildUrl(char* out, size_t len) const {
+  int n = snprintf(out, len,
+                   "https://air-quality-api.open-meteo.com/v1/air-quality"
+                   "?latitude=%.4f&longitude=%.4f&hourly=",
+                   latitude_, longitude_);
+  for (int i = 0; i < kPollenTypes && n > 0 && static_cast<size_t>(n) < len; i++) {
+    n += snprintf(out + n, len - n, "%s%s", i ? "," : "", pollenApiKey(static_cast<PollenType>(i)));
+  }
+  if (n > 0 && static_cast<size_t>(n) < len)
+    snprintf(out + n, len - n, "&timezone=auto&forecast_days=1");
+}
+
+bool PollenProvider::fetch(time_t) {
+  char url[300];
+  buildUrl(url, sizeof url);
+  JsonDocument filter;
+  buildPollenFilter(filter);
+  JsonDocument doc;
+  if (!http_.getJson(url, doc, &filter)) return false;
+  if (!parsePollen(doc.as<JsonVariantConst>(), data_)) return false;
+  const PollenSummary top = strongestPollen(data_);
+  if (top.level == PollenLevel::None) {
+    log_.logf("Pollen: %s\n", pollenLevelText(top.level));
+  } else {
+    log_.logf("Pollen: %s %s\n", pollenName(top.type), pollenLevelText(top.level));
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------- OeV
+TransitProvider::TransitProvider(IHttpClient& http, ILogger& log, const char* stationId,
+                                 int intervalMin)
+    : http_(http), log_(log), stationId_(stationId), intervalMin_(intervalMin) {}
+
+void TransitProvider::buildUrl(char* out, size_t len) const {
+  // fields[] begrenzt die Antwort auf ~0.5 kB (ohne: >10 kB mit passList jeder Fahrt)
+  snprintf(out, len,
+           "https://transport.opendata.ch/v1/stationboard?id=%s&limit=%d"
+           "&fields%%5B%%5D=stationboard/category&fields%%5B%%5D=stationboard/number"
+           "&fields%%5B%%5D=stationboard/to&fields%%5B%%5D=stationboard/stop/departureTimestamp"
+           "&fields%%5B%%5D=stationboard/stop/delay",
+           stationId_, kMaxDepartures);
+}
+
+bool TransitProvider::fetch(time_t) {
+  char url[400];
+  buildUrl(url, sizeof url);
+  JsonDocument filter;
+  buildStationboardFilter(filter);
+  JsonDocument doc;
+  if (!http_.getJson(url, doc, &filter)) return false;
+  if (!parseStationboard(doc.as<JsonVariantConst>(), data_)) return false;
+  log_.logf("OeV: %d Abfahrten\n", data_.count);
   return true;
 }
 

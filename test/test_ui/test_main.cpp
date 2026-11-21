@@ -28,7 +28,7 @@ static const long kThu1430 = 1795098600;
 struct Fixture {
   fake::Clock clock{kNow};
   struct tm local = clock.toLocal(kNow);
-  RenderContext ctx{local, true, clock};
+  RenderContext ctx{local, true, clock, kNow};
   fake::Canvas canvas;
 };
 
@@ -50,8 +50,15 @@ static WeatherData sampleWeather() {
     w.days[i].tmin = tmin[i];
     w.days[i].rain = rain[i];
   }
+  // heute (21.11.)
+  strcpy(w.days[1].sunrise, "07:41");
+  strcpy(w.days[1].sunset, "16:49");
+  w.days[1].uvMax = 1.7f;
   return w;
 }
+
+static PollenData pollenWith(PollenType type, float value);
+static TransitData sampleTransit();
 
 static void assertText(const fake::Canvas& c, const char* text, int x, int y, Font font,
                        Align align, Color color) {
@@ -114,8 +121,8 @@ void test_bitcoin_without_data() {
   Fixture f;
   BitcoinData b;
   BitcoinWidget(b, 6).draw(f.canvas, f.ctx);
-  assertText(f.canvas, "Bitcoin", 574, 26, Font::HelvB14, Align::Left, Color::Accent);
-  assertText(f.canvas, "keine Daten", 574, 56, Font::HelvR18, Align::Left, Color::Black);
+  assertText(f.canvas, "Bitcoin", 574, 34, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "keine Daten", 870, 34, Font::HelvR18, Align::Right, Color::Black);
   TEST_ASSERT_EQUAL(2, (int)f.canvas.texts().size());
 }
 
@@ -127,8 +134,8 @@ void test_bitcoin_with_data() {
   b.chf = 87654.32f;
   b.change24h = -1.2345f;
   BitcoinWidget(b, 6).draw(f.canvas, f.ctx);
-  assertText(f.canvas, "$ 98'765", 574, 56, Font::HelvB24, Align::Left, Color::Black);
-  assertText(f.canvas, "CHF 87'654   -1.23 % (24h)", 574, 78, Font::HelvR14, Align::Left,
+  assertText(f.canvas, "$ 98'765", 870, 34, Font::HelvB24, Align::Right, Color::Black);
+  assertText(f.canvas, "CHF 87'654   -1.23 % (24h)", 574, 56, Font::HelvR14, Align::Left,
              Color::Black);
 }
 
@@ -146,9 +153,9 @@ void test_bitcoin_without_24h_change() {
 void test_quote_without_data() {
   Fixture f;
   QuoteData q;
-  QuoteWidget(q, 82, "S&P 500", "").draw(f.canvas, f.ctx);
-  assertText(f.canvas, "S&P 500", 574, 102, Font::HelvB14, Align::Left, Color::Accent);
-  assertText(f.canvas, "keine Daten", 574, 132, Font::HelvR18, Align::Left, Color::Black);
+  QuoteWidget(q, 62, "S&P 500", "").draw(f.canvas, f.ctx);
+  assertText(f.canvas, "S&P 500", 574, 90, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "keine Daten", 870, 90, Font::HelvR18, Align::Right, Color::Black);
 }
 
 void test_quote_with_data_and_local_close_day() {
@@ -158,10 +165,10 @@ void test_quote_with_data_and_local_close_day() {
   q.close = 2650.4f;
   q.changePct = 0.966f;
   q.closeTime = kThu1430;  // Do 19.11. 14:30 UTC
-  QuoteWidget(q, 158, "Gold (Unze)", "$ ").draw(f.canvas, f.ctx);
-  assertText(f.canvas, "Gold (Unze)", 574, 178, Font::HelvB14, Align::Left, Color::Accent);
-  assertText(f.canvas, "$ 2'650.40", 574, 208, Font::HelvB24, Align::Left, Color::Black);
-  assertText(f.canvas, "+0.97 %   Schluss Do 19.11.", 574, 230, Font::HelvR14, Align::Left,
+  QuoteWidget(q, 118, "Gold (Unze)", "$ ").draw(f.canvas, f.ctx);
+  assertText(f.canvas, "Gold (Unze)", 574, 146, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "$ 2'650.40", 870, 146, Font::HelvB24, Align::Right, Color::Black);
+  assertText(f.canvas, "+0.97 %   Schluss Do 19.11.", 574, 168, Font::HelvR14, Align::Left,
              Color::Black);
 }
 
@@ -173,7 +180,7 @@ void test_quote_close_day_uses_local_timezone() {
   q.close = 1;
   q.changePct = -0.5f;
   q.closeTime = kThu1430 + 9 * 3600;
-  QuoteWidget(q, 82, "S&P 500", "").draw(f.canvas, f.ctx);
+  QuoteWidget(q, 62, "S&P 500", "").draw(f.canvas, f.ctx);
   TEST_ASSERT_NOT_NULL(f.canvas.findText("-0.50 %   Schluss Fr 20.11."));
   TEST_ASSERT_NOT_NULL(f.canvas.findText("1.00"));
 }
@@ -189,13 +196,18 @@ void test_bitcoin_missing_chf_shows_placeholder() {
   TEST_ASSERT_FALSE(f.canvas.hasTextContaining("nan"));
 }
 
-void test_market_blocks_are_stacked_76px_apart() {
+void test_market_blocks_are_stacked_56px_apart() {
   TEST_ASSERT_EQUAL(6, layout::marketBlockY(0));
-  TEST_ASSERT_EQUAL(82, layout::marketBlockY(1));
-  TEST_ASSERT_EQUAL(158, layout::marketBlockY(2));
-  // drei Bloecke passen neben die Trennlinie
-  TEST_ASSERT_TRUE(layout::marketBlockY(layout::kMarketBlocks) <=
-                   layout::kDividerY + layout::kDividerH + layout::kMarketBlockHeight);
+  TEST_ASSERT_EQUAL(62, layout::marketBlockY(1));
+  TEST_ASSERT_EQUAL(118, layout::marketBlockY(2));
+  // Zusatzzeile des letzten Blocks (Grundlinie y0+50) liegt ueber der ersten OeV-Zeile
+  // (Grundlinie minus ~14 px Schrifthoehe)
+  TEST_ASSERT_TRUE(layout::marketBlockY(layout::kMarketBlocks - 1) + 50 + 4 <
+                   layout::kTransitFirstBaseline - 14);
+  // zweite OeV-Zeile endet ueber der roten Linie der Prognose
+  TEST_ASSERT_TRUE(layout::kTransitFirstBaseline +
+                       (layout::kTransitRows - 1) * layout::kTransitLineHeight + 4 <
+                   layout::kForecastTop);
 }
 
 // ====================================================================== Prognose
@@ -406,26 +418,34 @@ void test_full_dashboard_uses_red_only_for_headings_and_lines() {
   fake::Freshness fresh;
   fresh.newest = kNow;
 
+  PollenData pollen = pollenWith(PollenType::Grass, 60.0f);
+  TransitData transit = sampleTransit();
+
   ClockWidget clock(w, "Bern");
+  OutdoorWidget outdoor(w, pollen);
+  TransitWidget transitW(transit, "Zollikofen, ", 2);
   RectWidget divider(layout::kDividerX, layout::kDividerY, layout::kDividerW, layout::kDividerH,
                      Color::Accent);
   BitcoinWidget btcW(b, 6);
-  QuoteWidget spxW(spx, 82, "S&P 500", "");
-  QuoteWidget goldW(gold, 158, "Gold (Unze)", "$ ");
+  QuoteWidget spxW(spx, 62, "S&P 500", "");
+  QuoteWidget goldW(gold, 118, "Gold (Unze)", "$ ");
   ForecastWidget forecast(w);
   StatusWidget status(net, fresh);
   Screen s;
   s.add(clock);
+  s.add(outdoor);
   s.add(divider);
   s.add(btcW);
   s.add(spxW);
   s.add(goldW);
+  s.add(transitW);
   s.add(forecast);
   s.add(status);
   s.draw(f.canvas, f.ctx);
 
   const std::set<std::string> headings = {"Bitcoin",   "S&P 500",   "Gold (Unze)", "Heute",
-                                          "Morgen",    "Mo 23.11.", "Di 24.11.",   "Mi 25.11."};
+                                          "Morgen",    "Mo 23.11.", "Di 24.11.",   "Mi 25.11.",
+                                          "Sonne",     "UV",        "Pollen",      "34"};
   for (const auto& op : f.canvas.ops) {
     if (op.color != Color::Accent) continue;
     if (op.kind == Op::Text) {
@@ -445,8 +465,185 @@ void test_full_dashboard_uses_red_only_for_headings_and_lines() {
   TEST_ASSERT_NOT_NULL(f.canvas.findText("$ 98'765"));
   TEST_ASSERT_NOT_NULL(f.canvas.findText("6'745.10"));
   TEST_ASSERT_NOT_NULL(f.canvas.findText("Daten 18:45"));
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("Gräser stark"));
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("18:55 +2'"));
   // Trennlinien: senkrecht oben, waagrecht ueber der Prognose
   TEST_ASSERT_EQUAL(2, f.canvas.count(Op::Rect, Color::Accent));
+}
+
+// ====================================================================== Sonne / UV / Pollen
+
+static PollenData pollenWith(PollenType type, float value) {
+  PollenData p;
+  p.valid = true;
+  for (float& v : p.dailyMax) v = 0.0f;
+  p.dailyMax[static_cast<int>(type)] = value;
+  return p;
+}
+
+void test_outdoor_shows_today_sun_uv_and_no_pollen() {
+  Fixture f;
+  WeatherData w = sampleWeather();
+  PollenData p = pollenWith(PollenType::Birch, 0.0f);
+  OutdoorWidget(w, p).draw(f.canvas, f.ctx);
+  assertText(f.canvas, "Sonne", 312, 50, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "UV", 312, 84, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "Pollen", 312, 118, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "07:41 - 16:49", 380, 50, Font::HelvR14, Align::Left, Color::Black);
+  assertText(f.canvas, "2 niedrig", 380, 84, Font::HelvR14, Align::Left, Color::Black);
+  assertText(f.canvas, "keine", 380, 118, Font::HelvR14, Align::Left, Color::Black);
+}
+
+void test_outdoor_shows_strongest_pollen() {
+  Fixture f;
+  WeatherData w = sampleWeather();
+  PollenData p = pollenWith(PollenType::Birch, 95.5f);
+  OutdoorWidget(w, p).draw(f.canvas, f.ctx);
+  assertText(f.canvas, "Birke stark", 380, 118, Font::HelvR14, Align::Left, Color::Black);
+}
+
+void test_outdoor_long_value_uses_smaller_font() {
+  Fixture f;  // Fake: 10 px pro Byte -> 19 Bytes = 190 px > 158 px
+  WeatherData w = sampleWeather();
+  PollenData p = pollenWith(PollenType::Ragweed, 80.0f);
+  OutdoorWidget(w, p).draw(f.canvas, f.ctx);
+  assertText(f.canvas, "Ambrosia sehr stark", 380, 118, Font::HelvR12, Align::Left, Color::Black);
+}
+
+void test_outdoor_without_data_shows_placeholders() {
+  Fixture f;
+  WeatherData w;
+  PollenData p;
+  OutdoorWidget(w, p).draw(f.canvas, f.ctx);
+  int dashes = 0;
+  for (const Op* op : f.canvas.texts())
+    if (op->text == "-") dashes++;
+  TEST_ASSERT_EQUAL(3, dashes);
+  TEST_ASSERT_FALSE(f.canvas.hasTextContaining("nan"));
+}
+
+void test_outdoor_ignores_stale_forecast_after_midnight() {
+  // Prognose beginnt erst morgen -> keine Werte für heute
+  Fixture f;
+  WeatherData w = sampleWeather();
+  strcpy(w.days[0].date, "2026-11-22");
+  strcpy(w.days[1].date, "2026-11-23");
+  PollenData p = pollenWith(PollenType::Grass, 0.0f);
+  OutdoorWidget(w, p).draw(f.canvas, f.ctx);
+  TEST_ASSERT_NULL(f.canvas.findText("07:41 - 16:49"));
+  TEST_ASSERT_FALSE(f.canvas.hasTextContaining("niedrig"));
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("keine"));  // Pollen unabhängig vom Wetter
+}
+
+void test_outdoor_missing_uv_or_sun_of_today() {
+  Fixture f;
+  WeatherData w = sampleWeather();
+  w.days[1].uvMax = NAN;
+  w.days[1].sunset[0] = '\0';
+  PollenData p;
+  OutdoorWidget(w, p).draw(f.canvas, f.ctx);
+  int dashes = 0;
+  for (const Op* op : f.canvas.texts())
+    if (op->text == "-") dashes++;
+  TEST_ASSERT_EQUAL(3, dashes);
+}
+
+// ====================================================================== OeV
+
+static TransitData sampleTransit() {
+  TransitData t;
+  t.valid = true;
+  auto add = [&](const char* to, int minutesFromNow, int delay) {
+    Departure& d = t.departures[t.count++];
+    strcpy(d.category, "B");
+    strcpy(d.line, "34");
+    strcpy(d.destination, to);
+    d.scheduled = kNow + minutesFromNow * 60;
+    d.delayMin = delay;
+  };
+  add("Zollikofen, Hirzenfeld", -3, 0);       // abgefahren
+  add("Unterzollikofen, Bahnhof", 1, 0);      // zu knapp (Fussweg 2 Min.)
+  add("Unterzollikofen, Bahnhof", 10, 2);     // 18:55 +2'
+  add("Zollikofen, Hirzenfeld", 14, 0);       // 18:59
+  add("Unterzollikofen, Bahnhof", 25, 0);
+  return t;
+}
+
+void test_transit_shows_next_two_reachable_departures() {
+  Fixture f;
+  TransitData t = sampleTransit();
+  TransitWidget(t, "Zollikofen, ", 2).draw(f.canvas, f.ctx);
+  // Zeile 1: Ziel zu breit -> Teil vor dem Komma
+  assertText(f.canvas, "18:55 +2'", 870, 196, Font::HelvB14, Align::Right, Color::Black);
+  assertText(f.canvas, "Unterzollikofen", 612, 196, Font::HelvR14, Align::Left, Color::Black);
+  // Zeile 2: Praefix entfernt
+  assertText(f.canvas, "18:59", 870, 224, Font::HelvB14, Align::Right, Color::Black);
+  assertText(f.canvas, "Hirzenfeld", 612, 224, Font::HelvR14, Align::Left, Color::Black);
+  // Liniennummer rot, je Zeile einmal
+  int lines = 0;
+  for (const Op* op : f.canvas.texts())
+    if (op->text == "34") {
+      lines++;
+      TEST_ASSERT_EQUAL(574, op->x);
+      TEST_ASSERT_TRUE(op->color == Color::Accent);
+      TEST_ASSERT_TRUE(op->font == Font::HelvB14);
+    }
+  TEST_ASSERT_EQUAL(2, lines);
+  TEST_ASSERT_EQUAL(6, (int)f.canvas.texts().size());
+}
+
+void test_transit_uses_render_time_not_wall_clock() {
+  Fixture f;
+  TransitData t = sampleTransit();
+  f.ctx.now = kNow + 12 * 60;  // 18:57: 18:55+2' fährt gerade (zu knapp)
+  TransitWidget(t, "Zollikofen, ", 2).draw(f.canvas, f.ctx);
+  TEST_ASSERT_NULL(f.canvas.findText("18:55 +2'"));
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("18:59"));
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("19:10"));
+}
+
+void test_transit_truncates_long_destination_utf8_safe() {
+  Fixture f;
+  TransitData t;
+  t.valid = true;
+  Departure& d = t.departures[t.count++];
+  strcpy(d.category, "S");
+  strcpy(d.line, "7");
+  strcpy(d.destination, "ABCDEFGHIJKL\xC3\xBCXYZ");  // kein Komma, "ü" an der Schnittstelle
+  d.scheduled = kNow + 600;
+  TransitWidget(t, "", 0).draw(f.canvas, f.ctx);
+  // Platz: 870 - 50 ("18:55") - 10 - 612 = 198 px -> 19 Bytes; Text hat 17 -> passt
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("ABCDEFGHIJKL\xC3\xBCXYZ"));
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("S7"));
+
+  fake::Canvas narrow;
+  narrow.charWidth = 13;  // 198/13 -> 15 Bytes; "18:55" = 65 px -> 183/13 = 14 Bytes
+  TransitWidget(t, "", 0).draw(narrow, f.ctx);
+  const Op* dest = nullptr;
+  for (const Op* op : narrow.texts())
+    if (op->x == 612) dest = op;
+  TEST_ASSERT_NOT_NULL(dest);
+  TEST_ASSERT_TRUE(dest->font == Font::HelvR12);
+  TEST_ASSERT_EQUAL_STRING("ABCDEFGHIJKL..", dest->text.c_str());  // "ü" nicht halbiert
+}
+
+void test_transit_without_data_or_departures() {
+  Fixture f;
+  TransitData t;
+  TransitWidget(t, "", 2).draw(f.canvas, f.ctx);
+  assertText(f.canvas, "ÖV: keine Daten", 574, 196, Font::HelvR14, Align::Left, Color::Black);
+
+  fake::Canvas c2;
+  TransitData empty;
+  empty.valid = true;
+  TransitWidget(empty, "", 2).draw(c2, f.ctx);
+  TEST_ASSERT_NOT_NULL(c2.findText("Keine Abfahrten"));
+
+  fake::Canvas c3;
+  RenderContext noTime{f.local, false, f.clock, kNow};
+  TransitData tr = sampleTransit();
+  TransitWidget(tr, "", 2).draw(c3, noTime);
+  TEST_ASSERT_NOT_NULL(c3.findText("ÖV: keine Daten"));
 }
 
 int main() {
@@ -462,7 +659,7 @@ int main() {
   RUN_TEST(test_quote_with_data_and_local_close_day);
   RUN_TEST(test_quote_close_day_uses_local_timezone);
   RUN_TEST(test_bitcoin_missing_chf_shows_placeholder);
-  RUN_TEST(test_market_blocks_are_stacked_76px_apart);
+  RUN_TEST(test_market_blocks_are_stacked_56px_apart);
   RUN_TEST(test_forecast_without_data_shows_loading_text);
   RUN_TEST(test_forecast_five_columns_starting_today);
   RUN_TEST(test_forecast_with_fewer_days_after_start);
@@ -478,5 +675,15 @@ int main() {
   RUN_TEST(test_screen_clears_white_then_draws_widgets_in_order);
   RUN_TEST(test_screen_capacity);
   RUN_TEST(test_full_dashboard_uses_red_only_for_headings_and_lines);
+  RUN_TEST(test_outdoor_shows_today_sun_uv_and_no_pollen);
+  RUN_TEST(test_outdoor_shows_strongest_pollen);
+  RUN_TEST(test_outdoor_long_value_uses_smaller_font);
+  RUN_TEST(test_outdoor_without_data_shows_placeholders);
+  RUN_TEST(test_outdoor_ignores_stale_forecast_after_midnight);
+  RUN_TEST(test_outdoor_missing_uv_or_sun_of_today);
+  RUN_TEST(test_transit_shows_next_two_reachable_departures);
+  RUN_TEST(test_transit_uses_render_time_not_wall_clock);
+  RUN_TEST(test_transit_truncates_long_destination_utf8_safe);
+  RUN_TEST(test_transit_without_data_or_departures);
   return UNITY_END();
 }

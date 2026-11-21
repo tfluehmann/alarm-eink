@@ -3,6 +3,7 @@
 #include <unity.h>
 
 #include <cmath>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -301,6 +302,7 @@ void test_weather_provider_url_and_fetch() {
       "https://api.open-meteo.com/v1/forecast?latitude=46.9480&longitude=7.4474"
       "&current=temperature_2m,weather_code"
       "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+      ",sunrise,sunset,uv_index_max"
       "&timezone=auto&forecast_days=6",
       http.requests[0].c_str());
   TEST_ASSERT_TRUE(p.data().valid);
@@ -590,6 +592,177 @@ void test_coordinator_with_real_providers_and_fake_http() {
   TEST_ASSERT_EQUAL(clock.now(), fc.state(2).lastOk);
 }
 
+// ====================================================================== Sonne / UV
+
+void test_openmeteo_parses_sun_times_and_uv() {
+  WeatherData w;
+  TEST_ASSERT_TRUE(parseOpenMeteo(parse(openMeteo()).as<JsonVariantConst>(), w));
+  TEST_ASSERT_EQUAL_STRING("07:41", w.days[1].sunrise);
+  TEST_ASSERT_EQUAL_STRING("16:49", w.days[1].sunset);
+  TEST_ASSERT_EQUAL_FLOAT(1.7f, w.days[1].uvMax);
+  TEST_ASSERT_TRUE(std::isnan(w.days[4].uvMax));  // null
+}
+
+void test_openmeteo_without_sun_fields_leaves_them_empty() {
+  WeatherData w;
+  TEST_ASSERT_TRUE(parseOpenMeteo(parse(openMeteoPartial()).as<JsonVariantConst>(), w));
+  TEST_ASSERT_EQUAL_STRING("", w.days[0].sunrise);
+  TEST_ASSERT_EQUAL_STRING("", w.days[0].sunset);
+  TEST_ASSERT_TRUE(std::isnan(w.days[0].uvMax));
+  // Zeit ohne "T" wird nicht als Uhrzeit übernommen
+  TEST_ASSERT_TRUE(parseOpenMeteo(
+      parse(R"({"daily":{"time":["2026-11-21"],"sunrise":["07:41"],"sunset":[1]}})")
+          .as<JsonVariantConst>(),
+      w));
+  TEST_ASSERT_EQUAL_STRING("", w.days[0].sunrise);
+  TEST_ASSERT_EQUAL_STRING("", w.days[0].sunset);
+}
+
+void test_openmeteo_filter_keeps_sun_and_uv() {
+  JsonDocument filter;
+  buildOpenMeteoFilter(filter);
+  JsonDocument doc;
+  TEST_ASSERT_FALSE(deserializeJson(doc, openMeteo(), DeserializationOption::Filter(filter)));
+  WeatherData w;
+  TEST_ASSERT_TRUE(parseOpenMeteo(doc.as<JsonVariantConst>(), w));
+  TEST_ASSERT_EQUAL_STRING("07:43", w.days[2].sunrise);
+  TEST_ASSERT_EQUAL_FLOAT(0.45f, w.days[2].uvMax);
+}
+
+// ====================================================================== Pollen
+
+void test_pollen_daily_max_per_type_ignores_nulls() {
+  PollenData p;
+  TEST_ASSERT_TRUE(parsePollen(parse(pollen()).as<JsonVariantConst>(), p));
+  TEST_ASSERT_TRUE(p.valid);
+  TEST_ASSERT_EQUAL_FLOAT(0.4f, p.dailyMax[static_cast<int>(PollenType::Alder)]);
+  TEST_ASSERT_EQUAL_FLOAT(95.5f, p.dailyMax[static_cast<int>(PollenType::Birch)]);
+  TEST_ASSERT_EQUAL_FLOAT(7.5f, p.dailyMax[static_cast<int>(PollenType::Grass)]);
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, p.dailyMax[static_cast<int>(PollenType::Mugwort)]);
+  TEST_ASSERT_TRUE(std::isnan(p.dailyMax[static_cast<int>(PollenType::Ragweed)]));  // nur null
+}
+
+void test_pollen_missing_type_is_unknown_and_missing_hourly_rejected() {
+  PollenData p;
+  TEST_ASSERT_TRUE(parsePollen(parse(R"({"hourly":{"birch_pollen":[3.0]}})").as<JsonVariantConst>(), p));
+  TEST_ASSERT_EQUAL_FLOAT(3.0f, p.dailyMax[static_cast<int>(PollenType::Birch)]);
+  TEST_ASSERT_TRUE(std::isnan(p.dailyMax[static_cast<int>(PollenType::Grass)]));
+
+  TEST_ASSERT_FALSE(parsePollen(parse(R"({"error":true,"reason":"x"})").as<JsonVariantConst>(), p));
+  TEST_ASSERT_TRUE(p.valid);  // alte Daten bleiben
+  TEST_ASSERT_EQUAL_FLOAT(3.0f, p.dailyMax[static_cast<int>(PollenType::Birch)]);
+}
+
+void test_pollen_filter_keeps_values_drops_units() {
+  JsonDocument filter;
+  buildPollenFilter(filter);
+  JsonDocument doc;
+  TEST_ASSERT_FALSE(deserializeJson(doc, pollen(), DeserializationOption::Filter(filter)));
+  TEST_ASSERT_TRUE(doc["hourly_units"].isNull());
+  TEST_ASSERT_TRUE(doc["hourly"]["time"].isNull());
+  PollenData p;
+  TEST_ASSERT_TRUE(parsePollen(doc.as<JsonVariantConst>(), p));
+  TEST_ASSERT_EQUAL_FLOAT(95.5f, p.dailyMax[static_cast<int>(PollenType::Birch)]);
+}
+
+void test_pollen_provider_url_and_fetch() {
+  fake::HttpClient http;
+  fake::Logger log;
+  PollenProvider p(http, log, 46.9480, 7.4474, 60);
+  http.respond("air-quality-api.open-meteo.com", 200, pollen());
+  TEST_ASSERT_TRUE(p.fetch(0));
+  TEST_ASSERT_EQUAL_STRING(
+      "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=46.9480&longitude=7.4474"
+      "&hourly=alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen"
+      "&timezone=auto&forecast_days=1",
+      http.requests.at(0).c_str());
+  TEST_ASSERT_TRUE(http.usedFilter.at(0));
+  TEST_ASSERT_EQUAL(60, p.intervalMinutes());
+  TEST_ASSERT_EQUAL_STRING("Pollen", p.name());
+  TEST_ASSERT_EQUAL_STRING("Pollen: Birke stark\n", log.lines.at(0).c_str());
+
+  http.respond("air-quality-api.open-meteo.com", 200, pollenWinter());
+  TEST_ASSERT_TRUE(p.fetch(0));
+  TEST_ASSERT_EQUAL_STRING("Pollen: keine\n", log.lines.at(1).c_str());
+  http.respond("air-quality-api.open-meteo.com", 500, "");
+  TEST_ASSERT_FALSE(p.fetch(0));
+  TEST_ASSERT_TRUE(p.data().valid);
+}
+
+// ====================================================================== OeV
+
+void test_stationboard_parses_departures_and_skips_missing_time() {
+  TransitData t;
+  TEST_ASSERT_TRUE(parseStationboard(parse(stationboard()).as<JsonVariantConst>(), t));
+  TEST_ASSERT_TRUE(t.valid);
+  TEST_ASSERT_EQUAL(kMaxDepartures, t.count);  // 8 Einträge, einer ohne Zeit, max. 6
+  TEST_ASSERT_EQUAL_STRING("B", t.departures[0].category);
+  TEST_ASSERT_EQUAL_STRING("34", t.departures[0].line);
+  TEST_ASSERT_EQUAL_STRING("Unterzollikofen, Bahnhof", t.departures[0].destination);
+  TEST_ASSERT_EQUAL(1795289760L, (long)t.departures[0].scheduled);
+  TEST_ASSERT_EQUAL(2, t.departures[0].delayMin);
+  TEST_ASSERT_EQUAL(0, t.departures[2].delayMin);  // delay null -> 0
+  TEST_ASSERT_EQUAL(1795292220L, (long)t.departures[4].scheduled);  // "Ausfall" übersprungen
+  TEST_ASSERT_EQUAL(1795292460L, (long)t.departures[5].scheduled);
+}
+
+void test_stationboard_empty_is_valid_error_is_rejected() {
+  TransitData t;
+  TEST_ASSERT_TRUE(parseStationboard(parse(stationboard()).as<JsonVariantConst>(), t));
+  TEST_ASSERT_FALSE(parseStationboard(parse(transportError()).as<JsonVariantConst>(), t));
+  TEST_ASSERT_EQUAL(kMaxDepartures, t.count);  // unverändert
+  TEST_ASSERT_TRUE(parseStationboard(parse(stationboardEmpty()).as<JsonVariantConst>(), t));
+  TEST_ASSERT_TRUE(t.valid);
+  TEST_ASSERT_EQUAL(0, t.count);
+}
+
+void test_stationboard_long_strings_are_truncated_safely() {
+  TransitData t;
+  TEST_ASSERT_TRUE(parseStationboard(
+      parse(R"({"stationboard":[{"stop":{"departureTimestamp":1},"category":"ABCDEFGH",
+        "number":"1234567890","to":"Ein sehr sehr langer Zielname mit vielen Zeichen, Ortsteil Mitte"}]})")
+          .as<JsonVariantConst>(),
+      t));
+  TEST_ASSERT_EQUAL(5, (int)strlen(t.departures[0].category));
+  TEST_ASSERT_EQUAL(7, (int)strlen(t.departures[0].line));
+  TEST_ASSERT_EQUAL(47, (int)strlen(t.departures[0].destination));
+}
+
+void test_stationboard_filter_drops_passlist() {
+  JsonDocument filter;
+  buildStationboardFilter(filter);
+  JsonDocument doc;
+  TEST_ASSERT_FALSE(deserializeJson(doc, stationboardFull(), DeserializationOption::Filter(filter)));
+  TEST_ASSERT_TRUE(doc["station"].isNull());
+  TEST_ASSERT_TRUE(doc["stationboard"][0]["passList"].isNull());
+  TEST_ASSERT_TRUE(doc["stationboard"][0]["operator"].isNull());
+  TransitData t;
+  TEST_ASSERT_TRUE(parseStationboard(doc.as<JsonVariantConst>(), t));
+  TEST_ASSERT_EQUAL(1, t.count);
+  TEST_ASSERT_EQUAL(2, t.departures[0].delayMin);
+  TEST_ASSERT_EQUAL_STRING("Unterzollikofen, Bahnhof", t.departures[0].destination);
+}
+
+void test_transit_provider_url_and_fetch() {
+  fake::HttpClient http;
+  fake::Logger log;
+  TransitProvider p(http, log, "8589048", 3);
+  http.respond("transport.opendata.ch", 200, stationboard());
+  TEST_ASSERT_TRUE(p.fetch(0));
+  TEST_ASSERT_EQUAL_STRING(
+      "https://transport.opendata.ch/v1/stationboard?id=8589048&limit=6"
+      "&fields%5B%5D=stationboard/category&fields%5B%5D=stationboard/number"
+      "&fields%5B%5D=stationboard/to&fields%5B%5D=stationboard/stop/departureTimestamp"
+      "&fields%5B%5D=stationboard/stop/delay",
+      http.requests.at(0).c_str());
+  TEST_ASSERT_TRUE(http.usedFilter.at(0));
+  TEST_ASSERT_EQUAL(3, p.intervalMinutes());
+  TEST_ASSERT_EQUAL_STRING("OeV: 6 Abfahrten\n", log.lines.at(0).c_str());
+  http.respond("transport.opendata.ch", 429, "");
+  TEST_ASSERT_FALSE(p.fetch(0));
+  TEST_ASSERT_EQUAL(6, p.data().count);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_openmeteo_parses_current_and_six_days);
@@ -631,5 +804,17 @@ int main() {
   RUN_TEST(test_coordinator_without_valid_time_fetches_but_records_no_success);
   RUN_TEST(test_coordinator_capacity);
   RUN_TEST(test_coordinator_with_real_providers_and_fake_http);
+  RUN_TEST(test_openmeteo_parses_sun_times_and_uv);
+  RUN_TEST(test_openmeteo_without_sun_fields_leaves_them_empty);
+  RUN_TEST(test_openmeteo_filter_keeps_sun_and_uv);
+  RUN_TEST(test_pollen_daily_max_per_type_ignores_nulls);
+  RUN_TEST(test_pollen_missing_type_is_unknown_and_missing_hourly_rejected);
+  RUN_TEST(test_pollen_filter_keeps_values_drops_units);
+  RUN_TEST(test_pollen_provider_url_and_fetch);
+  RUN_TEST(test_stationboard_parses_departures_and_skips_missing_time);
+  RUN_TEST(test_stationboard_empty_is_valid_error_is_rejected);
+  RUN_TEST(test_stationboard_long_strings_are_truncated_safely);
+  RUN_TEST(test_stationboard_filter_drops_passlist);
+  RUN_TEST(test_transit_provider_url_and_fetch);
   return UNITY_END();
 }

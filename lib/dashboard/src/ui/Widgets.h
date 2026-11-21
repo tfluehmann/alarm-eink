@@ -30,7 +30,7 @@ class ClockWidget : public IWidget {
   const char* location_;
 };
 
-// Kurs-Block (76 px hoch): rote Ueberschrift, grosser Wert, kleine Zusatzzeile
+// Kurs-Block (56 px hoch): rote Ueberschrift links, grosser Wert rechts, Zusatzzeile darunter
 class BitcoinWidget : public IWidget {
  public:
   BitcoinWidget(const BitcoinData& data, int y0) : data_(data), y0_(y0) {}
@@ -63,6 +63,33 @@ class ForecastWidget : public IWidget {
 
  private:
   const WeatherData& weather_;
+};
+
+// Sonnenauf-/untergang und UV-Index (heute, aus der Prognose) sowie Pollenflug
+class OutdoorWidget : public IWidget {
+ public:
+  OutdoorWidget(const WeatherData& weather, const PollenData& pollen)
+      : weather_(weather), pollen_(pollen) {}
+  void draw(ICanvas& canvas, const RenderContext& ctx) const override;
+
+ private:
+  const WeatherData& weather_;
+  const PollenData& pollen_;
+};
+
+// Naechste OeV-Abfahrten: Linie (rot), Ziel, Abfahrtszeit mit Verspaetung
+class TransitWidget : public IWidget {
+ public:
+  // stripPrefix: wird vom Ziel entfernt (z.B. "Zollikofen, "); leadMinutes: Fussweg,
+  // Abfahrten, die frueher fahren, werden nicht angezeigt.
+  TransitWidget(const TransitData& data, const char* stripPrefix, int leadMinutes)
+      : data_(data), stripPrefix_(stripPrefix), leadMinutes_(leadMinutes) {}
+  void draw(ICanvas& canvas, const RenderContext& ctx) const override;
+
+ private:
+  const TransitData& data_;
+  const char* stripPrefix_;
+  int leadMinutes_;
 };
 
 // Statuszeile unten rechts: "WLAN getrennt" oder "Daten HH:MM"

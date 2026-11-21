@@ -2,6 +2,7 @@
 // Reine Datenstrukturen (keine Arduino-Abhaengigkeit).
 
 #include <cmath>
+#include <cstdint>
 #include <ctime>
 
 namespace dash {
@@ -15,6 +16,9 @@ struct DayForecast {
   float tmax = NAN;
   float tmin = NAN;
   int rain = -1;  // Niederschlagswahrscheinlichkeit in %, -1 = unbekannt
+  char sunrise[6] = "";  // "HH:MM" Lokalzeit, leer = unbekannt
+  char sunset[6] = "";
+  float uvMax = NAN;  // UV-Index, Tagesmaximum
 };
 
 struct WeatherData {
@@ -37,6 +41,33 @@ struct QuoteData {
   float close = NAN;
   float changePct = NAN;
   time_t closeTime = 0;
+};
+
+// Pollenarten von Open-Meteo (CAMS Europa). Reihenfolge = Index in PollenData.
+enum class PollenType : uint8_t { Alder, Birch, Grass, Mugwort, Ragweed };
+constexpr int kPollenTypes = 5;
+
+// Tagesmaximum der Pollenkonzentration (Koerner/m3) fuer heute, NAN = unbekannt
+struct PollenData {
+  bool valid = false;
+  float dailyMax[kPollenTypes] = {NAN, NAN, NAN, NAN, NAN};
+};
+
+// Abfahrten einer OeV-Haltestelle
+constexpr int kMaxDepartures = 6;
+
+struct Departure {
+  char category[6] = "";      // "B" (Bus), "T" (Tram), "S", "IR", ...
+  char line[8] = "";          // "34"
+  char destination[48] = "";  // "Zollikofen, Hirzenfeld"
+  time_t scheduled = 0;       // planmaessige Abfahrt (Unix-Zeit)
+  int delayMin = 0;           // Verspaetung in Minuten
+};
+
+struct TransitData {
+  bool valid = false;
+  int count = 0;
+  Departure departures[kMaxDepartures];
 };
 
 }  // namespace dash

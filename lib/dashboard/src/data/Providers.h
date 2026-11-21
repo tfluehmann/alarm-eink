@@ -65,4 +65,42 @@ class YahooQuoteProvider : public IDataProvider {
   QuoteData data_;
 };
 
+// Pollenflug (Open-Meteo Air Quality), Tagesmaximum fuer heute
+class PollenProvider : public IDataProvider {
+ public:
+  PollenProvider(IHttpClient& http, ILogger& log, double latitude, double longitude,
+                 int intervalMin);
+  const char* name() const override { return "Pollen"; }
+  int intervalMinutes() const override { return intervalMin_; }
+  bool fetch(time_t now) override;
+  const PollenData& data() const { return data_; }
+  void buildUrl(char* out, size_t len) const;
+
+ private:
+  IHttpClient& http_;
+  ILogger& log_;
+  double latitude_, longitude_;
+  int intervalMin_;
+  PollenData data_;
+};
+
+// Naechste Abfahrten einer Haltestelle (transport.opendata.ch)
+class TransitProvider : public IDataProvider {
+ public:
+  // stationId: Haltestellen-Nummer (z.B. "8589048" = Zollikofen, Geisshubel)
+  TransitProvider(IHttpClient& http, ILogger& log, const char* stationId, int intervalMin);
+  const char* name() const override { return "OeV"; }
+  int intervalMinutes() const override { return intervalMin_; }
+  bool fetch(time_t now) override;
+  const TransitData& data() const { return data_; }
+  void buildUrl(char* out, size_t len) const;
+
+ private:
+  IHttpClient& http_;
+  ILogger& log_;
+  const char* stationId_;
+  int intervalMin_;
+  TransitData data_;
+};
+
 }  // namespace dash

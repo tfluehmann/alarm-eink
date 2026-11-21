@@ -14,8 +14,19 @@ void copyString(char* dst, size_t len, const char* src) {
   dst[len - 1] = '\0';
 }
 
+// "2026-11-21T07:41" -> "07:41"; sonst leer
+void copyIsoTime(char* dst, size_t len, const char* iso) {
+  const char* t = iso ? strchr(iso, 'T') : nullptr;
+  copyString(dst, len, t ? t + 1 : "");
+}
+
 constexpr int kMaxBars = 16;
+
+const char* const kPollenKeys[kPollenTypes] = {"alder_pollen", "birch_pollen", "grass_pollen",
+                                               "mugwort_pollen", "ragweed_pollen"};
 }  // namespace
+
+const char* pollenApiKey(PollenType type) { return kPollenKeys[static_cast<int>(type)]; }
 
 bool parseOpenMeteo(JsonVariantConst doc, WeatherData& out) {
   JsonObjectConst daily = doc["daily"];
@@ -31,6 +42,9 @@ bool parseOpenMeteo(JsonVariantConst doc, WeatherData& out) {
     d.tmax = daily["temperature_2m_max"][i] | NAN;
     d.tmin = daily["temperature_2m_min"][i] | NAN;
     d.rain = daily["precipitation_probability_max"][i] | -1;
+    copyIsoTime(d.sunrise, sizeof d.sunrise, daily["sunrise"][i] | "");
+    copyIsoTime(d.sunset, sizeof d.sunset, daily["sunset"][i] | "");
+    d.uvMax = daily["uv_index_max"][i] | NAN;
   }
   w.valid = true;
   out = w;
@@ -78,6 +92,44 @@ bool parseYahooChart(JsonVariantConst doc, time_t now, QuoteData& out) {
   return true;
 }
 
+bool parsePollen(JsonVariantConst doc, PollenData& out) {
+  JsonObjectConst hourly = doc["hourly"];
+  if (hourly.isNull()) return false;
+  PollenData p;
+  for (int i = 0; i < kPollenTypes; i++) {
+    float maxValue = NAN;
+    for (JsonVariantConst v : hourly[kPollenKeys[i]].as<JsonArrayConst>()) {
+      if (!v.is<float>()) continue;  // null = kein Wert
+      const float value = v.as<float>();
+      if (std::isfinite(value) && (std::isnan(maxValue) || value > maxValue)) maxValue = value;
+    }
+    p.dailyMax[i] = maxValue;
+  }
+  p.valid = true;
+  out = p;
+  return true;
+}
+
+bool parseStationboard(JsonVariantConst doc, TransitData& out) {
+  JsonArrayConst board = doc["stationboard"];
+  if (board.isNull()) return false;
+  TransitData t;
+  for (JsonVariantConst e : board) {
+    if (t.count >= kMaxDepartures) break;
+    const long ts = e["stop"]["departureTimestamp"] | 0L;
+    if (ts <= 0) continue;  // ohne Abfahrtszeit nicht anzeigbar
+    Departure& d = t.departures[t.count++];
+    d.scheduled = ts;
+    d.delayMin = e["stop"]["delay"] | 0;
+    copyString(d.category, sizeof d.category, e["category"] | "");
+    copyString(d.line, sizeof d.line, e["number"] | "");
+    copyString(d.destination, sizeof d.destination, e["to"] | "");
+  }
+  t.valid = true;
+  out = t;
+  return true;
+}
+
 void buildOpenMeteoFilter(JsonDocument& filter) {
   filter.clear();
   filter["current"]["temperature_2m"] = true;
@@ -91,6 +143,21 @@ void buildYahooChartFilter(JsonDocument& filter) {
   r["timestamp"] = true;
   r["indicators"]["quote"].add<JsonObject>()["close"] = true;
   r["meta"]["currentTradingPeriod"]["regular"] = true;
+}
+
+void buildPollenFilter(JsonDocument& filter) {
+  filter.clear();
+  for (const char* key : kPollenKeys) filter["hourly"][key] = true;
+}
+
+void buildStationboardFilter(JsonDocument& filter) {
+  filter.clear();
+  JsonObject e = filter["stationboard"].add<JsonObject>();  // gilt fuer alle Elemente
+  e["category"] = true;
+  e["number"] = true;
+  e["to"] = true;
+  e["stop"]["departureTimestamp"] = true;
+  e["stop"]["delay"] = true;
 }
 
 }  // namespace dash

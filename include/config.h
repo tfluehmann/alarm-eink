@@ -16,6 +16,15 @@
 #define BTC_INTERVAL_MIN     10
 #define SPX_INTERVAL_MIN     30
 #define GOLD_INTERVAL_MIN    30
+#define POLLEN_INTERVAL_MIN  60
+// OeV: alle 3 Min. (= 480 Abfragen/Tag, transport.opendata.ch erlaubt deutlich mehr)
+#define TRANSIT_INTERVAL_MIN 3
+
+// ---------- OeV-Haltestelle ----------
+// Nummer ermitteln: https://transport.opendata.ch/v1/locations?query=<Name>
+#define TRANSIT_STATION_ID   "8589048"        // Zollikofen, Geisshubel
+#define TRANSIT_STRIP_PREFIX "Zollikofen, "   // wird vom Ziel entfernt
+#define TRANSIT_WALK_MIN     2                // Abfahrten in weniger Minuten ausblenden
 
 // Display-Update alle X Minuten. Das 3-Farben-Display braucht pro Update ~15-20 s
 // und flackert dabei; der Hersteller empfiehlt mindestens 3 Minuten Abstand.

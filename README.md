@@ -7,6 +7,12 @@ Zeigt auf einem 880×528 E-Ink-Display (schwarz/weiss/rot):
 - Bitcoin in USD/CHF mit 24h-Änderung ([CoinGecko](https://www.coingecko.com), kein API-Key)
 - S&P 500: Schlusskurs des letzten Handelstags mit Tagesänderung (Yahoo Finance)
 - Gold: Schlusskurs des letzten Handelstags in USD pro Unze, Gold-Future `GC=F` (Yahoo Finance)
+- Sonnenauf- und -untergang sowie UV-Index (Tagesmaximum) für heute (Open-Meteo)
+- Pollenflug: stärkste Pollenart des Tages mit Stufe, z.B. „Birke stark“
+  ([Open-Meteo Air Quality](https://open-meteo.com/en/docs/air-quality-api), Erle, Birke,
+  Gräser, Beifuss, Ambrosia)
+- Die nächsten 2 ÖV-Abfahrten ab Zollikofen, Geisshubel mit Verspätung
+  ([transport.opendata.ch](https://transport.opendata.ch), kein API-Key)
 
 
 ## Hardware
@@ -40,7 +46,7 @@ Display leer, stell ihn auf die andere Position und starte das Board neu (Reset-
   Der Hersteller empfiehlt mindestens 3 Minuten Abstand zwischen zwei Updates.
 - Zwischen den Updates werden die Daten geholt (in der Mitte der Minute, Sekunde 20–49,
   eine Quelle pro Durchlauf): Wetter alle 30 Min., Bitcoin alle 10 Min., S&P 500 und
-  Gold alle 30 Min. Das WLAN wird nur aufgebaut, wenn wirklich ein Abruf fällig ist.
+  Gold alle 30 Min., Pollen alle 60 Min., ÖV alle 3 Min. Das WLAN wird nur aufgebaut, wenn wirklich ein Abruf fällig ist.
 - Schlägt ein Abruf fehl, bleiben die letzten Werte stehen und es wird jede Minute neu
   versucht. Unten rechts steht der Zeitpunkt des letzten erfolgreichen Abrufs.
 - Beim Start wird bis zu 10 Sekunden auf die NTP-Zeit gewartet und dann alles geholt.
@@ -51,8 +57,18 @@ Display leer, stell ihn auf die andere Position und starte das Board neu (Reset-
 - Fehlt in einer Antwort ein einzelner Wert (z.B. CHF-Kurs, Tagestemperatur), steht „-“.
 - Während des US-Handels (15:30–22:00 Schweizer Zeit) zeigt der S&P 500 weiterhin den
   Schlusskurs des Vortags, nicht den Live-Kurs.
+- ÖV: Angezeigt wird die planmässige Abfahrtszeit plus Verspätung („18:55 +2'“), nicht
+  „in X Min.“, weil das Bild bis zu 5 Minuten stehen bleibt. Abfahrten, die in weniger
+  als `TRANSIT_WALK_MIN` (2) Minuten fahren, werden beim Zeichnen ausgeblendet. Vom Ziel
+  wird `TRANSIT_STRIP_PREFIX` („Zollikofen, “) entfernt; ist es zu lang, wird nur der Teil
+  vor dem Komma gezeigt („Unterzollikofen“). Andere Haltestelle: Nummer über
+  `https://transport.opendata.ch/v1/locations?query=<Name>` suchen und in `config.h`
+  bei `TRANSIT_STATION_ID` eintragen.
+- Pollen: Die Stufen (schwach/mässig/stark/sehr stark) sind je Pollenart verschieden und
+  an die Skalen von MeteoSchweiz angelehnt (`core/Exposure.cpp`). Ausserhalb der Saison
+  steht „keine“.
 - Rot (`Color::Accent`, umgesetzt in `src/platform/GxEpdCanvas.cpp`) wird nur für
-  Trennlinien und Überschriften verwendet.
+  Trennlinien, Überschriften und ÖV-Liniennummern verwendet.
 
 ## Architektur
 
@@ -63,11 +79,13 @@ lib/dashboard/src/          läuft auf ESP32 und PC (keine Arduino-Abhängigkeit
   core/   Models, Format (59'931.20), CivilDate, GermanText, WeatherCode,
           Forecast (Heute/Morgen/"Mo 23.11."), Scheduling (Abruf-/Display-Takt),
           YahooClose (Schlusskurs des letzten abgeschlossenen Handelstags),
+          Exposure (UV-/Pollen-Stufen), Transit (Auswahl/Beschriftung der Abfahrten),
           IClock, ISleeper, StatusSources (INetworkStatus, IDataFreshness)
   data/   Interfaces IHttpClient, INetwork, IDataProvider, IFetcher, ILogger;
-          Parsers (Open-Meteo, CoinGecko, Yahoo, inkl. JSON-Filter), Providers,
+          Parsers (Open-Meteo, CoinGecko, Yahoo, Pollen, ÖV, inkl. JSON-Filter), Providers,
           FetchCoordinator
-  ui/     ICanvas (Zeichenfläche), IDisplay, Widgets (Uhr, Kurse, Prognose, Status),
+  ui/     ICanvas (Zeichenfläche), IDisplay, Widgets (Uhr, Sonne/UV/Pollen, Kurse, ÖV,
+          Prognose, Status),
           WeatherIcons, Screen, Layout
   app/    Dashboard: Ablauf von setup()/loop() (Start, Zeichnen, Abrufen)
 src/
@@ -88,9 +106,9 @@ src/
   static QuoteWidget silverWidget(silver.data(), layout::marketBlockY(1), "Silber (Unze)", "$ ");
   // in setup(): fetcher.add(silver); screen.add(silverWidget);
   ```
-  Die rechte Spalte hat Platz für genau drei Kurs-Blöcke (`layout::kMarketBlocks`,
-  passend zur Höhe der roten Trennlinie). Ein zusätzlicher, vierter Block braucht
-  Änderungen am Layout (`ui/Layout.h`), ein Austausch nicht.
+  Die rechte Spalte hat Platz für genau drei Kurs-Blöcke (`layout::kMarketBlocks`) und
+  darunter zwei ÖV-Zeilen. Ein zusätzlicher, vierter Block braucht Änderungen am Layout
+  (`ui/Layout.h`), ein Austausch nicht.
 
 ## Tests
 
@@ -104,7 +122,8 @@ und brauchen kein Board:
 
 - `test/test_core`: Zahlenformat, Kalender/Wochentage, deutsche Texte, Wettercodes,
   Wahl des ersten Prognose-Tags (auch nach Mitternacht/Jahreswechsel), Abruf- und
-  Display-Zeitplan, Yahoo-Logik (während des Handels, nach Börsenschluss, Wochenende)
+  Display-Zeitplan, Yahoo-Logik (während des Handels, nach Börsenschluss, Wochenende),
+  UV- und Pollen-Stufen, Auswahl der erreichbaren ÖV-Abfahrten
 - `test/test_data`: Parser mit realistischen JSON-Antworten (inkl. `null`-Kursen,
   fehlenden Feldern, Fehlerantworten, HTTP-Fehlern, abgeschnittenem JSON), Datenquellen
   mit Fake-HTTP-Client (inkl. JSON-Filter), FetchCoordinator (eine Quelle pro Aufruf,
@@ -113,6 +132,7 @@ und brauchen kein Board:
   Bild, sofortiges Neuzeichnen sobald die Zeit gültig ist (auch wenn NTP während des
   ersten Refreshs kommt), 5-Minuten-Takt, Abrufe nur in Sekunde 20–49
 - `test/test_ui`: Layout der Widgets über eine aufzeichnende Fake-Zeichenfläche
-  (z.B. "keine Daten", Rot nur für Überschriften und Linien, Icons)
+  (z.B. "keine Daten", Rot nur für Überschriften und Linien, Icons, ÖV-Ziel kürzen ohne
+  Umlaute zu zerschneiden, Sonne/UV nicht vom Vortag)
 - `test/support`: gemeinsame Fakes und JSON-Fixtures
 - Die Tests werden mit `-Wall -Wextra -Werror` gebaut.
