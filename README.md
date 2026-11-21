@@ -2,7 +2,8 @@
 
 Zeigt auf einem 880×528 E-Ink-Display (schwarz/weiss/rot):
 
-- Uhrzeit (alle 5 Minuten aktualisiert) und Datum auf Deutsch
+- Uhrzeit (alle 5 Minuten aktualisiert) und kurzes Datum auf Deutsch („Sa. 21. Nov 26“),
+  rechts daneben die ÖV-Abfahrten
 - Aktuelles Wetter und 5-Tage-Prognose für Bern ([Open-Meteo](https://open-meteo.com), kein API-Key)
 - Bitcoin in USD/CHF mit 24h-Änderung ([CoinGecko](https://www.coingecko.com), kein API-Key)
 - S&P 500: Schlusskurs des letzten Handelstags mit Tagesänderung (Yahoo Finance)
@@ -109,8 +110,8 @@ src/
   static QuoteWidget silverWidget(silver.data(), layout::marketBlockY(1), "Silber (Unze)", "$ ");
   // in setup(): fetcher.add(silver); screen.add(silverWidget);
   ```
-  Die rechte Spalte hat Platz für genau drei Kurs-Blöcke (`layout::kMarketBlocks`) und
-  darunter zwei ÖV-Zeilen. Ein zusätzlicher, vierter Block braucht Änderungen am Layout
+  Die rechte Spalte hat Platz für genau drei Kurs-Blöcke (`layout::kMarketBlocks`). Ein
+  zusätzlicher, vierter Block braucht Änderungen am Layout
   (`ui/Layout.h`), ein Austausch nicht.
 
 ## Tests

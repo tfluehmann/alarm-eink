@@ -79,7 +79,7 @@ void test_clock_without_valid_time_shows_placeholder() {
   WeatherData w = sampleWeather();
   ClockWidget(w, "Bern").draw(f.canvas, ctx);
   assertText(f.canvas, "--:--", 24, 122, Font::Logisoso92Digits, Align::Left, Color::Black);
-  assertText(f.canvas, "Warte auf Zeit / WLAN ...", 26, 178, Font::HelvB24, Align::Left,
+  assertText(f.canvas, "Warte auf Zeit / WLAN ...", 26, 176, Font::HelvB18, Align::Left,
              Color::Black);
   TEST_ASSERT_EQUAL(2, (int)f.canvas.texts().size());  // kein Wetter ohne Zeit
 }
@@ -89,8 +89,7 @@ void test_clock_shows_time_date_and_current_weather() {
   WeatherData w = sampleWeather();
   ClockWidget(w, "Bern").draw(f.canvas, f.ctx);
   assertText(f.canvas, "18:45", 24, 122, Font::Logisoso92Digits, Align::Left, Color::Black);
-  assertText(f.canvas, "Samstag, 21. November 2026", 26, 178, Font::HelvB24, Align::Left,
-             Color::Black);
+  assertText(f.canvas, "Sa. 21. Nov 26", 26, 176, Font::HelvB18, Align::Left, Color::Black);
   assertText(f.canvas, "Bern  ·  3.4 °C  ·  Bedeckt", 26, 220, Font::HelvR18, Align::Left,
              Color::Black);
 }
@@ -104,14 +103,20 @@ void test_clock_pads_hours_and_minutes() {
   TEST_ASSERT_NOT_NULL(f.canvas.findText("07:05"));
 }
 
-void test_clock_long_date_falls_back_to_smaller_font() {
+void test_clock_date_leaves_room_for_transit() {
+  // Längstes Kurzdatum ist auf dem Gerät ~165 px breit (HelvB18) -> endet vor den OeV-Zeilen
+  TEST_ASSERT_TRUE(layout::kDateX + 170 + 10 <= layout::kTransitX);
+  // Datum liegt zwischen den beiden OeV-Zeilen, Wetterzeile darunter
+  TEST_ASSERT_TRUE(layout::kDateBaseline > layout::kTransitFirstBaseline);
+  TEST_ASSERT_TRUE(layout::kDateBaseline <
+                   layout::kTransitFirstBaseline + layout::kTransitLineHeight);
+  TEST_ASSERT_TRUE(layout::kTransitFirstBaseline + layout::kTransitLineHeight + 4 <
+                   layout::kCurrentWeatherBaseline - 18);
+  // OeV endet vor der roten Trennlinie
+  TEST_ASSERT_TRUE(layout::kTransitRight < layout::kDividerX);
   Fixture f;
-  f.canvas.charWidth = 20;  // 26 Zeichen * 20 = 520 > 500
   WeatherData w;
   ClockWidget(w, "Bern").draw(f.canvas, f.ctx);
-  const Op* date = f.canvas.findText("Samstag, 21. November 2026");
-  TEST_ASSERT_NOT_NULL(date);
-  TEST_ASSERT_TRUE(date->font == Font::HelvB18);
   TEST_ASSERT_FALSE(f.canvas.hasTextContaining("°C"));  // Wetter ungueltig
 }
 
@@ -153,9 +158,9 @@ void test_bitcoin_without_24h_change() {
 void test_quote_without_data() {
   Fixture f;
   QuoteData q;
-  QuoteWidget(q, 62, "S&P 500", "").draw(f.canvas, f.ctx);
-  assertText(f.canvas, "S&P 500", 574, 90, Font::HelvB14, Align::Left, Color::Accent);
-  assertText(f.canvas, "keine Daten", 870, 90, Font::HelvR18, Align::Right, Color::Black);
+  QuoteWidget(q, 82, "S&P 500", "").draw(f.canvas, f.ctx);
+  assertText(f.canvas, "S&P 500", 574, 110, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "keine Daten", 870, 110, Font::HelvR18, Align::Right, Color::Black);
 }
 
 void test_quote_with_data_and_local_close_day() {
@@ -165,10 +170,10 @@ void test_quote_with_data_and_local_close_day() {
   q.close = 2650.4f;
   q.changePct = 0.966f;
   q.closeTime = kThu1430;  // Do 19.11. 14:30 UTC
-  QuoteWidget(q, 118, "Gold (Unze)", "$ ").draw(f.canvas, f.ctx);
-  assertText(f.canvas, "Gold (Unze)", 574, 146, Font::HelvB14, Align::Left, Color::Accent);
-  assertText(f.canvas, "$ 2'650.40", 870, 146, Font::HelvB24, Align::Right, Color::Black);
-  assertText(f.canvas, "+0.97 %   Schluss Do 19.11.", 574, 168, Font::HelvR14, Align::Left,
+  QuoteWidget(q, 158, "Gold (Unze)", "$ ").draw(f.canvas, f.ctx);
+  assertText(f.canvas, "Gold (Unze)", 574, 186, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "$ 2'650.40", 870, 186, Font::HelvB24, Align::Right, Color::Black);
+  assertText(f.canvas, "+0.97 %   Schluss Do 19.11.", 574, 208, Font::HelvR14, Align::Left,
              Color::Black);
 }
 
@@ -180,7 +185,7 @@ void test_quote_close_day_uses_local_timezone() {
   q.close = 1;
   q.changePct = -0.5f;
   q.closeTime = kThu1430 + 9 * 3600;
-  QuoteWidget(q, 62, "S&P 500", "").draw(f.canvas, f.ctx);
+  QuoteWidget(q, 82, "S&P 500", "").draw(f.canvas, f.ctx);
   TEST_ASSERT_NOT_NULL(f.canvas.findText("-0.50 %   Schluss Fr 20.11."));
   TEST_ASSERT_NOT_NULL(f.canvas.findText("1.00"));
 }
@@ -196,18 +201,13 @@ void test_bitcoin_missing_chf_shows_placeholder() {
   TEST_ASSERT_FALSE(f.canvas.hasTextContaining("nan"));
 }
 
-void test_market_blocks_are_stacked_56px_apart() {
+void test_market_blocks_are_stacked_76px_apart() {
   TEST_ASSERT_EQUAL(6, layout::marketBlockY(0));
-  TEST_ASSERT_EQUAL(62, layout::marketBlockY(1));
-  TEST_ASSERT_EQUAL(118, layout::marketBlockY(2));
-  // Zusatzzeile des letzten Blocks (Grundlinie y0+50) liegt ueber der ersten OeV-Zeile
-  // (Grundlinie minus ~14 px Schrifthoehe)
-  TEST_ASSERT_TRUE(layout::marketBlockY(layout::kMarketBlocks - 1) + 50 + 4 <
-                   layout::kTransitFirstBaseline - 14);
-  // zweite OeV-Zeile endet ueber der roten Linie der Prognose
-  TEST_ASSERT_TRUE(layout::kTransitFirstBaseline +
-                       (layout::kTransitRows - 1) * layout::kTransitLineHeight + 4 <
-                   layout::kForecastTop);
+  TEST_ASSERT_EQUAL(82, layout::marketBlockY(1));
+  TEST_ASSERT_EQUAL(158, layout::marketBlockY(2));
+  // Zusatzzeile des letzten Blocks (Grundlinie y0+50) endet neben der Trennlinie
+  TEST_ASSERT_TRUE(layout::marketBlockY(layout::kMarketBlocks - 1) + 50 <=
+                   layout::kDividerY + layout::kDividerH);
 }
 
 // ====================================================================== Prognose
@@ -427,8 +427,8 @@ void test_full_dashboard_uses_red_only_for_headings_and_lines() {
   RectWidget divider(layout::kDividerX, layout::kDividerY, layout::kDividerW, layout::kDividerH,
                      Color::Accent);
   BitcoinWidget btcW(b, 6);
-  QuoteWidget spxW(spx, 62, "S&P 500", "");
-  QuoteWidget goldW(gold, 118, "Gold (Unze)", "$ ");
+  QuoteWidget spxW(spx, layout::marketBlockY(1), "S&P 500", "");
+  QuoteWidget goldW(gold, layout::marketBlockY(2), "Gold (Unze)", "$ ");
   ForecastWidget forecast(w);
   StatusWidget status(net, fresh);
   Screen s;
@@ -574,17 +574,17 @@ void test_transit_shows_next_two_reachable_departures() {
   TransitData t = sampleTransit();
   TransitWidget(t, "Zollikofen, ", 2).draw(f.canvas, f.ctx);
   // Zeile 1: Ziel zu breit -> Teil vor dem Komma
-  assertText(f.canvas, "18:55 +2'", 870, 196, Font::HelvB14, Align::Right, Color::Black);
-  assertText(f.canvas, "Unterzollikofen", 612, 196, Font::HelvR14, Align::Left, Color::Black);
+  assertText(f.canvas, "18:55 +2'", 538, 162, Font::HelvB14, Align::Right, Color::Black);
+  assertText(f.canvas, "Unterzollikofen", 252, 162, Font::HelvR14, Align::Left, Color::Black);
   // Zeile 2: Praefix entfernt
-  assertText(f.canvas, "18:59", 870, 224, Font::HelvB14, Align::Right, Color::Black);
-  assertText(f.canvas, "Hirzenfeld", 612, 224, Font::HelvR14, Align::Left, Color::Black);
+  assertText(f.canvas, "18:59", 538, 188, Font::HelvB14, Align::Right, Color::Black);
+  assertText(f.canvas, "Hirzenfeld", 252, 188, Font::HelvR14, Align::Left, Color::Black);
   // Liniennummer rot, je Zeile einmal
   int lines = 0;
   for (const Op* op : f.canvas.texts())
     if (op->text == "34") {
       lines++;
-      TEST_ASSERT_EQUAL(574, op->x);
+      TEST_ASSERT_EQUAL(214, op->x);
       TEST_ASSERT_TRUE(op->color == Color::Accent);
       TEST_ASSERT_TRUE(op->font == Font::HelvB14);
     }
@@ -609,29 +609,30 @@ void test_transit_truncates_long_destination_utf8_safe() {
   Departure& d = t.departures[t.count++];
   strcpy(d.category, "S");
   strcpy(d.line, "7");
-  strcpy(d.destination, "ABCDEFGHIJKL\xC3\xBCXYZ");  // kein Komma, "ü" an der Schnittstelle
+  strcpy(d.destination, "ABCDEFGHIJKLM\xC3\xBCXYZ");  // 18 Bytes, kein Komma
   d.scheduled = kNow + 600;
   TransitWidget(t, "", 0).draw(f.canvas, f.ctx);
-  // Platz: 870 - 50 ("18:55") - 10 - 612 = 198 px -> 19 Bytes; Text hat 17 -> passt
-  TEST_ASSERT_NOT_NULL(f.canvas.findText("ABCDEFGHIJKL\xC3\xBCXYZ"));
+  // Platz: 538 - 50 ("18:55") - 10 - 252 = 226 px -> 22 Bytes; Text hat 18 -> passt
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("ABCDEFGHIJKLM\xC3\xBCXYZ"));
   TEST_ASSERT_NOT_NULL(f.canvas.findText("S7"));
 
   fake::Canvas narrow;
-  narrow.charWidth = 13;  // 198/13 -> 15 Bytes; "18:55" = 65 px -> 183/13 = 14 Bytes
+  narrow.charWidth = 13;  // Platz: 538 - 65 - 10 - 252 = 211 px -> max. 16 Bytes inkl. ".."
   TransitWidget(t, "", 0).draw(narrow, f.ctx);
   const Op* dest = nullptr;
   for (const Op* op : narrow.texts())
-    if (op->x == 612) dest = op;
+    if (op->x == 252) dest = op;
   TEST_ASSERT_NOT_NULL(dest);
   TEST_ASSERT_TRUE(dest->font == Font::HelvR12);
-  TEST_ASSERT_EQUAL_STRING("ABCDEFGHIJKL..", dest->text.c_str());  // "ü" nicht halbiert
+  // Naives Abschneiden auf 14 Bytes + ".." passte auch, würde aber das "ü" halbieren
+  TEST_ASSERT_EQUAL_STRING("ABCDEFGHIJKLM..", dest->text.c_str());
 }
 
 void test_transit_without_data_or_departures() {
   Fixture f;
   TransitData t;
   TransitWidget(t, "", 2).draw(f.canvas, f.ctx);
-  assertText(f.canvas, "ÖV: keine Daten", 574, 196, Font::HelvR14, Align::Left, Color::Black);
+  assertText(f.canvas, "ÖV: keine Daten", 214, 162, Font::HelvR14, Align::Left, Color::Black);
 
   fake::Canvas c2;
   TransitData empty;
@@ -643,7 +644,7 @@ void test_transit_without_data_or_departures() {
   RenderContext noTime{f.local, false, f.clock, kNow};
   TransitData tr = sampleTransit();
   TransitWidget(tr, "", 2).draw(c3, noTime);
-  TEST_ASSERT_NOT_NULL(c3.findText("ÖV: keine Daten"));
+  TEST_ASSERT_TRUE(c3.ops.empty());  // dort steht der Warte-Hinweis der Uhr
 }
 
 int main() {
@@ -651,7 +652,7 @@ int main() {
   RUN_TEST(test_clock_without_valid_time_shows_placeholder);
   RUN_TEST(test_clock_shows_time_date_and_current_weather);
   RUN_TEST(test_clock_pads_hours_and_minutes);
-  RUN_TEST(test_clock_long_date_falls_back_to_smaller_font);
+  RUN_TEST(test_clock_date_leaves_room_for_transit);
   RUN_TEST(test_bitcoin_without_data);
   RUN_TEST(test_bitcoin_with_data);
   RUN_TEST(test_bitcoin_without_24h_change);
@@ -659,7 +660,7 @@ int main() {
   RUN_TEST(test_quote_with_data_and_local_close_day);
   RUN_TEST(test_quote_close_day_uses_local_timezone);
   RUN_TEST(test_bitcoin_missing_chf_shows_placeholder);
-  RUN_TEST(test_market_blocks_are_stacked_56px_apart);
+  RUN_TEST(test_market_blocks_are_stacked_76px_apart);
   RUN_TEST(test_forecast_without_data_shows_loading_text);
   RUN_TEST(test_forecast_five_columns_starting_today);
   RUN_TEST(test_forecast_with_fewer_days_after_start);

@@ -18,7 +18,7 @@ class RectWidget : public IWidget {
   Color color_;
 };
 
-// Grosse Uhrzeit, deutsches Datum und aktuelles Wetter
+// Grosse Uhrzeit, kurzes deutsches Datum ("Sa. 21. Nov 26") und aktuelles Wetter
 class ClockWidget : public IWidget {
  public:
   ClockWidget(const WeatherData& weather, const char* locationName)

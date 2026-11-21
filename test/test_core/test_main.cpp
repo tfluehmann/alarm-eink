@@ -106,17 +106,28 @@ void test_addDays_across_month_year_and_leap_day() {
 
 // ====================================================================== Deutsche Texte
 
-void test_longDate_german() {
+void test_compactDate_german() {
   struct tm t = {};
   t.tm_year = 126;
   t.tm_mon = 10;
   t.tm_mday = 21;
   t.tm_wday = 6;
-  ASSERT_STR("Samstag, 21. November 2026", longDate(t));
+  ASSERT_STR("Sa. 21. Nov 26", compactDate(t));
   t.tm_mon = 2;
   t.tm_mday = 3;
   t.tm_wday = 2;
-  ASSERT_STR("Dienstag, 3. März 2026", longDate(t));
+  ASSERT_STR("Di. 3. Mär 26", compactDate(t));  // Tag ohne führende Null
+  t.tm_year = 105;                             // 2005 -> "05"
+  t.tm_mon = 0;
+  ASSERT_STR("Di. 3. Jan 05", compactDate(t));
+}
+
+void test_month_short_names() {
+  const char* expected[] = {"Jan", "Feb", "Mär", "Apr", "Mai", "Jun",
+                            "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"};
+  for (int m = 0; m < 12; m++) TEST_ASSERT_EQUAL_STRING(expected[m], monthShort(m));
+  TEST_ASSERT_EQUAL_STRING("?", monthShort(12));
+  TEST_ASSERT_EQUAL_STRING("?", monthShort(-1));
 }
 
 void test_short_names_and_out_of_range() {
@@ -553,7 +564,8 @@ int main() {
   RUN_TEST(test_parse_and_format_iso_date);
   RUN_TEST(test_weekday_of_known_dates);
   RUN_TEST(test_addDays_across_month_year_and_leap_day);
-  RUN_TEST(test_longDate_german);
+  RUN_TEST(test_compactDate_german);
+  RUN_TEST(test_month_short_names);
   RUN_TEST(test_short_names_and_out_of_range);
   RUN_TEST(test_weather_text_for_all_groups);
   RUN_TEST(test_weather_icon_mapping);

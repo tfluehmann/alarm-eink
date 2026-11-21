@@ -70,7 +70,7 @@ void RectWidget::draw(ICanvas& canvas, const RenderContext&) const {
 void ClockWidget::draw(ICanvas& c, const RenderContext& ctx) const {
   if (!ctx.timeValid) {
     c.drawText(kClockX, kClockBaseline, "--:--", Font::Logisoso92Digits, Align::Left, Color::Black);
-    c.drawText(kDateX, kDateBaseline, "Warte auf Zeit / WLAN ...", Font::HelvB24, Align::Left,
+    c.drawText(kDateX, kDateBaseline, "Warte auf Zeit / WLAN ...", Font::HelvB18, Align::Left,
                Color::Black);
     return;
   }
@@ -78,10 +78,8 @@ void ClockWidget::draw(ICanvas& c, const RenderContext& ctx) const {
   snprintf(buf, sizeof buf, "%02d:%02d", ctx.local.tm_hour, ctx.local.tm_min);
   c.drawText(kClockX, kClockBaseline, buf, Font::Logisoso92Digits, Align::Left, Color::Black);
 
-  const std::string date = longDate(ctx.local);
-  const Font dateFont =
-      c.textWidth(date.c_str(), Font::HelvB24) <= kDateMaxWidth ? Font::HelvB24 : Font::HelvB18;
-  c.drawText(kDateX, kDateBaseline, date.c_str(), dateFont, Align::Left, Color::Black);
+  c.drawText(kDateX, kDateBaseline, compactDate(ctx.local).c_str(), Font::HelvB18, Align::Left,
+             Color::Black);
 
   if (weather_.valid) {
     char temp[16];
@@ -200,7 +198,8 @@ void OutdoorWidget::draw(ICanvas& c, const RenderContext& ctx) const {
 // ---------------------------------------------------------------- OeV
 void TransitWidget::draw(ICanvas& c, const RenderContext& ctx) const {
   const int y0 = kTransitFirstBaseline;
-  if (!data_.valid || !ctx.timeValid) {
+  if (!ctx.timeValid) return;  // dort steht der Warte-Hinweis der Uhr
+  if (!data_.valid) {
     c.drawText(kTransitX, y0, "ÖV: keine Daten", Font::HelvR14, Align::Left, Color::Black);
     return;
   }

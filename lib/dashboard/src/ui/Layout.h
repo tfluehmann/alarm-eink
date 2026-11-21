@@ -7,12 +7,11 @@ namespace layout {
 constexpr int kWidth = 880;
 constexpr int kHeight = 528;
 
-// Linke Spalte: Uhrzeit, Datum, aktuelles Wetter
+// Linke Spalte: Uhrzeit, darunter kurzes Datum (links) und OeV (rechts), dann aktuelles Wetter
 constexpr int kClockX = 24;
 constexpr int kClockBaseline = 122;
 constexpr int kDateX = 26;
-constexpr int kDateBaseline = 178;
-constexpr int kDateMaxWidth = 500;  // breiter -> kleinere Schrift
+constexpr int kDateBaseline = 176;  // mittig zwischen den zwei OeV-Zeilen
 constexpr int kCurrentWeatherBaseline = 220;
 
 // Senkrechte Trennlinie zwischen Uhr und Kursen
@@ -25,21 +24,22 @@ constexpr int kOutdoorValueMaxWidth = 158;  // bis 10 px vor der Trennlinie
 constexpr int kOutdoorFirstBaseline = 50;
 constexpr int kOutdoorLineHeight = 34;
 
-// Rechte Spalte: Kurs-Bloecke (je 56 px hoch): Titel links + Kurs rechts, darunter Zusatzzeile
+// Rechte Spalte: Kurs-Bloecke (Inhalt 56 px: Titel links + Kurs rechts, darunter
+// Zusatzzeile), im Abstand von 76 px gleichmaessig neben der Trennlinie verteilt
 constexpr int kMarketX = 574;
 constexpr int kMarketRight = 870;
-constexpr int kMarketBlockHeight = 56;
+constexpr int kMarketBlockHeight = 76;
 constexpr int kMarketFirstY = 6;
 constexpr int kMarketBlocks = 3;
 // Oberkante des Kurs-Blocks index (0 = oben). Ein vierter Block braucht Layout-Aenderungen.
 constexpr int marketBlockY(int index) { return kMarketFirstY + index * kMarketBlockHeight; }
 
-// Rechte Spalte unter den Kursen: naechste OeV-Abfahrten
-constexpr int kTransitX = 574;
-constexpr int kTransitDestX = 612;
-constexpr int kTransitRight = 870;
-constexpr int kTransitFirstBaseline = 196;
-constexpr int kTransitLineHeight = 28;
+// Neben dem Datum (endet bei ~x=190): naechste OeV-Abfahrten, bis 10 px vor der Trennlinie
+constexpr int kTransitX = 214;
+constexpr int kTransitDestX = 252;
+constexpr int kTransitRight = 538;
+constexpr int kTransitFirstBaseline = 162;
+constexpr int kTransitLineHeight = 26;
 constexpr int kTransitRows = 2;
 
 // Prognose unten
