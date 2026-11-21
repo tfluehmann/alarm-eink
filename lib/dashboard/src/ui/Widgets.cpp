@@ -86,7 +86,7 @@ void ClockWidget::draw(ICanvas& c, const RenderContext& ctx) const {
     snprintf(buf, sizeof buf, "%s  ·  %s °C  ·  %s", location_,
              temperature(temp, sizeof temp, weather_.currentTemp, 1),
              weatherText(weather_.currentCode));
-    c.drawText(kDateX, kCurrentWeatherBaseline, buf, Font::HelvR14, Align::Left, Color::Black);
+    c.drawText(kDateX, kCurrentWeatherBaseline, buf, Font::HelvB14, Align::Left, Color::Black);
   }
 }
 

@@ -90,7 +90,7 @@ void test_clock_shows_time_date_and_current_weather() {
   ClockWidget(w, "Bern").draw(f.canvas, f.ctx);
   assertText(f.canvas, "18:45", 24, 122, Font::Logisoso92Digits, Align::Left, Color::Black);
   assertText(f.canvas, "Sa. 21. Nov 26", 26, 176, Font::HelvB24, Align::Left, Color::Black);
-  assertText(f.canvas, "Bern  ·  3.4 °C  ·  Bedeckt", 26, 220, Font::HelvR14, Align::Left,
+  assertText(f.canvas, "Bern  ·  3.4 °C  ·  Bedeckt", 26, 220, Font::HelvB14, Align::Left,
              Color::Black);
 }
 
