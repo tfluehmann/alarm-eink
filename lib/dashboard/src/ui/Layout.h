@@ -16,7 +16,7 @@ constexpr int kClockBaseline = 122;
 constexpr int kDateX = 26;
 constexpr int kDateBaseline = 176;  // HelvB24, optisch mittig zwischen den zwei OeV-Zeilen
 constexpr int kCurrentWeatherBaseline = 220;
-constexpr int kCurrentWeatherMaxWidth = kDividerX - 10 - kDateX;  // breiter -> HelvB18
+constexpr int kCurrentWeatherMaxWidth = kDividerX - 10 - kDateX;  // breiter -> HelvB14
 
 // Rechts neben der Uhr (endet bei x=288): Sonne, UV-Index, Pollen
 constexpr int kOutdoorLabelX = 312;

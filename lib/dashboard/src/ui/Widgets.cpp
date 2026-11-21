@@ -86,9 +86,9 @@ void ClockWidget::draw(ICanvas& c, const RenderContext& ctx) const {
     snprintf(buf, sizeof buf, "%s · %s °C · %s", location_,
              temperature(temp, sizeof temp, weather_.currentTemp, 1),
              weatherText(weather_.currentCode));
-    // Gleich gross wie das Datum; laengster Fall ("-12.5 °C · Schneeschauer") 490 px
-    const Font font = c.textWidth(buf, Font::HelvB24) <= kCurrentWeatherMaxWidth ? Font::HelvB24
-                                                                                 : Font::HelvB18;
+    // Etwas kleiner als das Datum; zu breit -> HelvB14
+    const Font font = c.textWidth(buf, Font::HelvB18) <= kCurrentWeatherMaxWidth ? Font::HelvB18
+                                                                                 : Font::HelvB14;
     c.drawText(kDateX, kCurrentWeatherBaseline, buf, font, Align::Left, Color::Black);
   }
 }

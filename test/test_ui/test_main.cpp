@@ -90,7 +90,7 @@ void test_clock_shows_time_date_and_current_weather() {
   ClockWidget(w, "Bern").draw(f.canvas, f.ctx);
   assertText(f.canvas, "18:45", 24, 122, Font::Logisoso92Digits, Align::Left, Color::Black);
   assertText(f.canvas, "Sa. 21. Nov 26", 26, 176, Font::HelvB24, Align::Left, Color::Black);
-  assertText(f.canvas, "Bern · 3.4 °C · Bedeckt", 26, 220, Font::HelvB24, Align::Left,
+  assertText(f.canvas, "Bern · 3.4 °C · Bedeckt", 26, 220, Font::HelvB18, Align::Left,
              Color::Black);
 }
 
@@ -108,7 +108,7 @@ void test_clock_long_weather_line_falls_back_to_smaller_font() {
   f.canvas.charWidth = 20;  // "Bern · 3.4 °C · Bedeckt" = 27 Bytes -> 540 px > 512 px
   WeatherData w = sampleWeather();
   ClockWidget(w, "Bern").draw(f.canvas, f.ctx);
-  assertText(f.canvas, "Bern · 3.4 °C · Bedeckt", 26, 220, Font::HelvB18, Align::Left,
+  assertText(f.canvas, "Bern · 3.4 °C · Bedeckt", 26, 220, Font::HelvB14, Align::Left,
              Color::Black);
   TEST_ASSERT_EQUAL(512, layout::kCurrentWeatherMaxWidth);  // 10 px vor der Trennlinie
 }
