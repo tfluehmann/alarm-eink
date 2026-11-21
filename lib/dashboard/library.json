@@ -1,0 +1,7 @@
+{
+  "name": "dashboard",
+  "version": "1.0.0",
+  "description": "Hardware-unabhaengige Logik des E-Ink-Dashboards (Parser, Formatierung, Planung, Layout)",
+  "frameworks": "*",
+  "platforms": "*"
+}

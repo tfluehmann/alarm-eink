@@ -23,11 +23,12 @@ Display leer, stell ihn auf die andere Position und starte das Board neu (Reset-
 
 1. [PlatformIO](https://platformio.org/install/ide?install=vscode) installieren
    (am einfachsten als VS-Code-Erweiterung).
-2. In `include/secrets.h` die WLAN-Daten eintragen (die Datei ist in `.gitignore`).
+2. `include/secrets.example.h` nach `include/secrets.h` kopieren und dort die WLAN-Daten
+   eintragen (`secrets.h` ist in `.gitignore`).
 3. Ort, Intervalle usw. bei Bedarf in `include/config.h` anpassen.
 4. Board per USB anschliessen, dann:
    ```bash
-   .venv/bin/pio run -t upload
+   .venv/bin/pio run -e esp32dev -t upload
    .venv/bin/pio device monitor   # Log-Ausgabe ansehen
    ```
 
@@ -37,10 +38,81 @@ Display leer, stell ihn auf die andere Position und starte das Board neu (Reset-
   einstellbar mit `DISPLAY_INTERVAL_MIN` in `config.h`). 3-Farben-Displays können
   keinen schnellen Teil-Refresh: Jedes Update dauert etwa 15–20 Sekunden und flackert.
   Der Hersteller empfiehlt mindestens 3 Minuten Abstand zwischen zwei Updates.
-- Zwischen den Updates werden die Daten geholt: Wetter alle 30 Min., Bitcoin alle
-  10 Min., S&P 500 und Gold alle 30 Min.
+- Zwischen den Updates werden die Daten geholt (in der Mitte der Minute, Sekunde 20–49,
+  eine Quelle pro Durchlauf): Wetter alle 30 Min., Bitcoin alle 10 Min., S&P 500 und
+  Gold alle 30 Min. Das WLAN wird nur aufgebaut, wenn wirklich ein Abruf fällig ist.
 - Schlägt ein Abruf fehl, bleiben die letzten Werte stehen und es wird jede Minute neu
   versucht. Unten rechts steht der Zeitpunkt des letzten erfolgreichen Abrufs.
+- Beim Start wird bis zu 10 Sekunden auf die NTP-Zeit gewartet und dann alles geholt.
+  Ohne gültige Uhrzeit werden Wetter und Bitcoin trotzdem angezeigt (aber jede Minute neu
+  geholt und ohne Zeitstempel unten rechts); S&P 500 und Gold warten auf die Uhrzeit, weil
+  sich sonst der laufende Handelstag nicht erkennen lässt. Sobald die Zeit bekannt ist,
+  wird sofort neu gezeichnet und alles neu geholt.
+- Fehlt in einer Antwort ein einzelner Wert (z.B. CHF-Kurs, Tagestemperatur), steht „-“.
 - Während des US-Handels (15:30–22:00 Schweizer Zeit) zeigt der S&P 500 weiterhin den
   Schlusskurs des Vortags, nicht den Live-Kurs.
-- Rot (`ACCENT` in `main.cpp`) wird für Trennlinien und Überschriften verwendet.
+- Rot (`Color::Accent`, umgesetzt in `src/platform/GxEpdCanvas.cpp`) wird nur für
+  Trennlinien und Überschriften verwendet.
+
+## Architektur
+
+Der Code ist in eine hardwareunabhängige Bibliothek und eine dünne Geräteschicht getrennt:
+
+```
+lib/dashboard/src/          läuft auf ESP32 und PC (keine Arduino-Abhängigkeit)
+  core/   Models, Format (59'931.20), CivilDate, GermanText, WeatherCode,
+          Forecast (Heute/Morgen/"Mo 23.11."), Scheduling (Abruf-/Display-Takt),
+          YahooClose (Schlusskurs des letzten abgeschlossenen Handelstags),
+          IClock, ISleeper, StatusSources (INetworkStatus, IDataFreshness)
+  data/   Interfaces IHttpClient, INetwork, IDataProvider, IFetcher, ILogger;
+          Parsers (Open-Meteo, CoinGecko, Yahoo, inkl. JSON-Filter), Providers,
+          FetchCoordinator
+  ui/     ICanvas (Zeichenfläche), IDisplay, Widgets (Uhr, Kurse, Prognose, Status),
+          WeatherIcons, Screen, Layout
+  app/    Dashboard: Ablauf von setup()/loop() (Start, Zeichnen, Abrufen)
+src/
+  platform/  ESP32-Adapter: Esp32HttpClient (WiFiClientSecure/HTTPClient),
+             Esp32Network (WLAN, reduzierte Sendeleistung), SystemClock (NTP),
+             GxEpdCanvas (GxEPD2 + U8g2), EpaperPanel (Pins, SPI, Seitenpuffer),
+             ArduinoSleeper (delay)
+  main.cpp   verdrahtet alles (Composition Root); setup()/loop() rufen nur
+             dashboard.start() bzw. dashboard.tick() auf
+```
+
+- Die Logik hängt nur von Interfaces ab (HTTP, Netzwerk, Uhr, Zeichenfläche) und lässt
+  sich deshalb auf dem PC mit Fakes testen.
+- Jede Datenquelle ist ein `IDataProvider`, jeder Bildschirmbereich ein `IWidget`.
+  Ein weiterer Kurs braucht nur zwei neue Objekte in `main.cpp`, z.B.:
+  ```cpp
+  static YahooQuoteProvider silver(http, logger, "SI%3DF", "Silber", 30);
+  static QuoteWidget silverWidget(silver.data(), layout::marketBlockY(1), "Silber (Unze)", "$ ");
+  // in setup(): fetcher.add(silver); screen.add(silverWidget);
+  ```
+  Die rechte Spalte hat Platz für genau drei Kurs-Blöcke (`layout::kMarketBlocks`,
+  passend zur Höhe der roten Trennlinie). Ein zusätzlicher, vierter Block braucht
+  Änderungen am Layout (`ui/Layout.h`), ein Austausch nicht.
+
+## Tests
+
+Die Unit-Tests laufen auf dem PC (PlatformIO-Umgebung `native`, Testframework Unity)
+und brauchen kein Board:
+
+```bash
+.venv/bin/pio test -e native      # Unit-Tests auf dem PC
+.venv/bin/pio run -e esp32dev     # Firmware bauen
+```
+
+- `test/test_core`: Zahlenformat, Kalender/Wochentage, deutsche Texte, Wettercodes,
+  Wahl des ersten Prognose-Tags (auch nach Mitternacht/Jahreswechsel), Abruf- und
+  Display-Zeitplan, Yahoo-Logik (während des Handels, nach Börsenschluss, Wochenende)
+- `test/test_data`: Parser mit realistischen JSON-Antworten (inkl. `null`-Kursen,
+  fehlenden Feldern, Fehlerantworten, HTTP-Fehlern, abgeschnittenem JSON), Datenquellen
+  mit Fake-HTTP-Client (inkl. JSON-Filter), FetchCoordinator (eine Quelle pro Aufruf,
+  WLAN nur bei Bedarf, kein Zeitstempel ohne gültige Uhrzeit)
+- `test/test_app`: Ablauf mit Fake-Uhr/-Anzeige: Warten auf NTP beim Start, erstes
+  Bild, sofortiges Neuzeichnen sobald die Zeit gültig ist (auch wenn NTP während des
+  ersten Refreshs kommt), 5-Minuten-Takt, Abrufe nur in Sekunde 20–49
+- `test/test_ui`: Layout der Widgets über eine aufzeichnende Fake-Zeichenfläche
+  (z.B. "keine Daten", Rot nur für Überschriften und Linien, Icons)
+- `test/support`: gemeinsame Fakes und JSON-Fixtures
+- Die Tests werden mit `-Wall -Wextra -Werror` gebaut.

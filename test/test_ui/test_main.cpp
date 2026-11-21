@@ -1,0 +1,482 @@
+// Layout-Tests der Widgets mit aufzeichnender Fake-Zeichenflaeche.
+
+#include <unity.h>
+
+#include <cmath>
+#include <cstring>
+#include <set>
+#include <string>
+
+#include "../support/FakeCanvas.h"
+#include "../support/Fakes.h"
+#include "core/Models.h"
+#include "ui/Layout.h"
+#include "ui/Screen.h"
+#include "ui/WeatherIcons.h"
+#include "ui/Widgets.h"
+
+using namespace dash;
+using fake::Op;
+
+void setUp() {}
+void tearDown() {}
+
+// Sa 21.11.2026 18:45 MEZ (= 17:45 UTC)
+static const time_t kNow = 1795283100;
+static const long kThu1430 = 1795098600;
+
+struct Fixture {
+  fake::Clock clock{kNow};
+  struct tm local = clock.toLocal(kNow);
+  RenderContext ctx{local, true, clock};
+  fake::Canvas canvas;
+};
+
+static WeatherData sampleWeather() {
+  WeatherData w;
+  w.valid = true;
+  w.currentTemp = 3.4f;
+  w.currentCode = 3;
+  const char* dates[] = {"2026-11-20", "2026-11-21", "2026-11-22",
+                         "2026-11-23", "2026-11-24", "2026-11-25"};
+  const int codes[] = {61, 3, 0, 71, 95, 45};
+  const float tmax[] = {7.8f, 6.4f, 8.2f, 1.5f, 4.0f, 2.6f};
+  const float tmin[] = {2.1f, -0.6f, -2.4f, -3.5f, 0.4f, -1.2f};
+  const int rain[] = {85, 20, 0, 70, 90, -1};
+  for (int i = 0; i < kForecastDays; i++) {
+    strcpy(w.days[i].date, dates[i]);
+    w.days[i].code = codes[i];
+    w.days[i].tmax = tmax[i];
+    w.days[i].tmin = tmin[i];
+    w.days[i].rain = rain[i];
+  }
+  return w;
+}
+
+static void assertText(const fake::Canvas& c, const char* text, int x, int y, Font font,
+                       Align align, Color color) {
+  const Op* op = c.findText(text);
+  TEST_ASSERT_NOT_NULL_MESSAGE(op, text);
+  TEST_ASSERT_EQUAL_MESSAGE(x, op->x, text);
+  TEST_ASSERT_EQUAL_MESSAGE(y, op->y, text);
+  TEST_ASSERT_TRUE_MESSAGE(op->font == font, text);
+  TEST_ASSERT_TRUE_MESSAGE(op->align == align, text);
+  TEST_ASSERT_TRUE_MESSAGE(op->color == color, text);
+}
+
+// ====================================================================== Uhr
+
+void test_clock_without_valid_time_shows_placeholder() {
+  Fixture f;
+  RenderContext ctx{f.local, false, f.clock};
+  WeatherData w = sampleWeather();
+  ClockWidget(w, "Bern").draw(f.canvas, ctx);
+  assertText(f.canvas, "--:--", 24, 122, Font::Logisoso92Digits, Align::Left, Color::Black);
+  assertText(f.canvas, "Warte auf Zeit / WLAN ...", 26, 178, Font::HelvB24, Align::Left,
+             Color::Black);
+  TEST_ASSERT_EQUAL(2, (int)f.canvas.texts().size());  // kein Wetter ohne Zeit
+}
+
+void test_clock_shows_time_date_and_current_weather() {
+  Fixture f;
+  WeatherData w = sampleWeather();
+  ClockWidget(w, "Bern").draw(f.canvas, f.ctx);
+  assertText(f.canvas, "18:45", 24, 122, Font::Logisoso92Digits, Align::Left, Color::Black);
+  assertText(f.canvas, "Samstag, 21. November 2026", 26, 178, Font::HelvB24, Align::Left,
+             Color::Black);
+  assertText(f.canvas, "Bern  ·  3.4 °C  ·  Bedeckt", 26, 220, Font::HelvR18, Align::Left,
+             Color::Black);
+}
+
+void test_clock_pads_hours_and_minutes() {
+  Fixture f;
+  f.ctx.local.tm_hour = 7;
+  f.ctx.local.tm_min = 5;
+  WeatherData w;
+  ClockWidget(w, "Bern").draw(f.canvas, f.ctx);
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("07:05"));
+}
+
+void test_clock_long_date_falls_back_to_smaller_font() {
+  Fixture f;
+  f.canvas.charWidth = 20;  // 26 Zeichen * 20 = 520 > 500
+  WeatherData w;
+  ClockWidget(w, "Bern").draw(f.canvas, f.ctx);
+  const Op* date = f.canvas.findText("Samstag, 21. November 2026");
+  TEST_ASSERT_NOT_NULL(date);
+  TEST_ASSERT_TRUE(date->font == Font::HelvB18);
+  TEST_ASSERT_FALSE(f.canvas.hasTextContaining("°C"));  // Wetter ungueltig
+}
+
+// ====================================================================== Kurse
+
+void test_bitcoin_without_data() {
+  Fixture f;
+  BitcoinData b;
+  BitcoinWidget(b, 6).draw(f.canvas, f.ctx);
+  assertText(f.canvas, "Bitcoin", 574, 26, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "keine Daten", 574, 56, Font::HelvR18, Align::Left, Color::Black);
+  TEST_ASSERT_EQUAL(2, (int)f.canvas.texts().size());
+}
+
+void test_bitcoin_with_data() {
+  Fixture f;
+  BitcoinData b;
+  b.valid = true;
+  b.usd = 98765.43f;
+  b.chf = 87654.32f;
+  b.change24h = -1.2345f;
+  BitcoinWidget(b, 6).draw(f.canvas, f.ctx);
+  assertText(f.canvas, "$ 98'765", 574, 56, Font::HelvB24, Align::Left, Color::Black);
+  assertText(f.canvas, "CHF 87'654   -1.23 % (24h)", 574, 78, Font::HelvR14, Align::Left,
+             Color::Black);
+}
+
+void test_bitcoin_without_24h_change() {
+  Fixture f;
+  BitcoinData b;
+  b.valid = true;
+  b.usd = 45000;
+  b.chf = 40100.5f;
+  BitcoinWidget(b, 6).draw(f.canvas, f.ctx);
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("CHF 40'100"));  // .5 -> gerade gerundet
+  TEST_ASSERT_FALSE(f.canvas.hasTextContaining("24h"));
+}
+
+void test_quote_without_data() {
+  Fixture f;
+  QuoteData q;
+  QuoteWidget(q, 82, "S&P 500", "").draw(f.canvas, f.ctx);
+  assertText(f.canvas, "S&P 500", 574, 102, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "keine Daten", 574, 132, Font::HelvR18, Align::Left, Color::Black);
+}
+
+void test_quote_with_data_and_local_close_day() {
+  Fixture f;
+  QuoteData q;
+  q.valid = true;
+  q.close = 2650.4f;
+  q.changePct = 0.966f;
+  q.closeTime = kThu1430;  // Do 19.11. 14:30 UTC
+  QuoteWidget(q, 158, "Gold (Unze)", "$ ").draw(f.canvas, f.ctx);
+  assertText(f.canvas, "Gold (Unze)", 574, 178, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "$ 2'650.40", 574, 208, Font::HelvB24, Align::Left, Color::Black);
+  assertText(f.canvas, "+0.97 %   Schluss Do 19.11.", 574, 230, Font::HelvR14, Align::Left,
+             Color::Black);
+}
+
+void test_quote_close_day_uses_local_timezone() {
+  // Balken 23:30 UTC am Do = Fr 00:30 MEZ
+  Fixture f;
+  QuoteData q;
+  q.valid = true;
+  q.close = 1;
+  q.changePct = -0.5f;
+  q.closeTime = kThu1430 + 9 * 3600;
+  QuoteWidget(q, 82, "S&P 500", "").draw(f.canvas, f.ctx);
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("-0.50 %   Schluss Fr 20.11."));
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("1.00"));
+}
+
+void test_bitcoin_missing_chf_shows_placeholder() {
+  Fixture f;
+  BitcoinData b;
+  b.valid = true;
+  b.usd = 98765.43f;  // chf bleibt NAN
+  b.change24h = 1.5f;
+  BitcoinWidget(b, 6).draw(f.canvas, f.ctx);
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("CHF -   +1.50 % (24h)"));
+  TEST_ASSERT_FALSE(f.canvas.hasTextContaining("nan"));
+}
+
+void test_market_blocks_are_stacked_76px_apart() {
+  TEST_ASSERT_EQUAL(6, layout::marketBlockY(0));
+  TEST_ASSERT_EQUAL(82, layout::marketBlockY(1));
+  TEST_ASSERT_EQUAL(158, layout::marketBlockY(2));
+  // drei Bloecke passen neben die Trennlinie
+  TEST_ASSERT_TRUE(layout::marketBlockY(layout::kMarketBlocks) <=
+                   layout::kDividerY + layout::kDividerH + layout::kMarketBlockHeight);
+}
+
+// ====================================================================== Prognose
+
+void test_forecast_without_data_shows_loading_text() {
+  Fixture f;
+  WeatherData w;
+  ForecastWidget(w).draw(f.canvas, f.ctx);
+  TEST_ASSERT_EQUAL(1, f.canvas.count(Op::Rect, Color::Accent));
+  const Op& line = f.canvas.ops[0];
+  TEST_ASSERT_EQUAL(12, line.x);
+  TEST_ASSERT_EQUAL(244, line.y);
+  TEST_ASSERT_EQUAL(856, line.a);
+  TEST_ASSERT_EQUAL(3, line.b);
+  assertText(f.canvas, "Wetterdaten werden geladen ...", 440, 390, Font::HelvR18, Align::Center,
+             Color::Black);
+}
+
+void test_forecast_five_columns_starting_today() {
+  Fixture f;
+  WeatherData w = sampleWeather();  // erster Tag = gestern
+  ForecastWidget(w).draw(f.canvas, f.ctx);
+
+  assertText(f.canvas, "Heute", 88, 284, Font::HelvB18, Align::Center, Color::Accent);
+  assertText(f.canvas, "Morgen", 264, 284, Font::HelvB18, Align::Center, Color::Accent);
+  assertText(f.canvas, "Mo 23.11.", 440, 284, Font::HelvB18, Align::Center, Color::Accent);
+  assertText(f.canvas, "Di 24.11.", 616, 284, Font::HelvB18, Align::Center, Color::Accent);
+  assertText(f.canvas, "Mi 25.11.", 792, 284, Font::HelvB18, Align::Center, Color::Accent);
+  TEST_ASSERT_FALSE(f.canvas.hasTextContaining("20.11."));
+
+  assertText(f.canvas, "6° / -1°", 88, 468, Font::HelvB18, Align::Center, Color::Black);
+  assertText(f.canvas, "Regen 20 %", 88, 496, Font::HelvR12, Align::Center, Color::Black);
+  assertText(f.canvas, "Bedeckt", 88, 432, Font::HelvR12, Align::Center, Color::Black);
+  assertText(f.canvas, "Klar", 264, 432, Font::HelvR12, Align::Center, Color::Black);
+  assertText(f.canvas, "Gewitter", 616, 432, Font::HelvR12, Align::Center, Color::Black);
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("Regen 0 %"));
+  // letzter Tag ohne Regenwahrscheinlichkeit -> keine Zeile
+  int rainLines = 0;
+  for (const Op* t : f.canvas.texts())
+    if (t->text.rfind("Regen ", 0) == 0 && t->text.find('%') != std::string::npos) rainLines++;
+  TEST_ASSERT_EQUAL(4, rainLines);
+
+  // 4 rote Spaltentrenner
+  TEST_ASSERT_EQUAL(4, f.canvas.count(Op::VLine, Color::Accent));
+  std::set<int> xs;
+  for (const auto& op : f.canvas.ops)
+    if (op.kind == Op::VLine) {
+      xs.insert(op.x);
+      TEST_ASSERT_EQUAL(262, op.y);
+      TEST_ASSERT_EQUAL(250, op.b);
+    }
+  TEST_ASSERT_TRUE((xs == std::set<int>{176, 352, 528, 704}));
+}
+
+void test_forecast_with_fewer_days_after_start() {
+  // Alle Tage in der Vergangenheit -> nur noch der letzte wird gezeigt
+  Fixture f;
+  WeatherData w = sampleWeather();
+  f.ctx.local.tm_mon = 11;  // 21.12.2026
+  ForecastWidget(w).draw(f.canvas, f.ctx);
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("Mi 25.11."));
+  TEST_ASSERT_EQUAL(0, f.canvas.count(Op::VLine));
+}
+
+void test_forecast_missing_temperatures_show_placeholder() {
+  Fixture f;
+  WeatherData w = sampleWeather();
+  w.days[1].tmax = NAN;  // Heute
+  w.days[2].tmin = NAN;  // Morgen
+  ForecastWidget(w).draw(f.canvas, f.ctx);
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("-° / -1°"));
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("8° / -°"));
+  TEST_ASSERT_FALSE(f.canvas.hasTextContaining("nan"));
+}
+
+void test_clock_missing_current_temperature_shows_placeholder() {
+  Fixture f;
+  WeatherData w = sampleWeather();
+  w.currentTemp = NAN;
+  ClockWidget(w, "Bern").draw(f.canvas, f.ctx);
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("Bern  ·  - °C  ·  Bedeckt"));
+}
+
+// ====================================================================== Status
+
+void test_status_disconnected() {
+  Fixture f;
+  fake::Network net;
+  net.connected = false;
+  fake::Freshness fresh;
+  fresh.newest = kNow;
+  StatusWidget(net, fresh).draw(f.canvas, f.ctx);
+  assertText(f.canvas, "WLAN getrennt", 874, 524, Font::HelvR08, Align::Right, Color::Black);
+}
+
+void test_status_without_any_data_draws_nothing() {
+  Fixture f;
+  fake::Network net;
+  fake::Freshness fresh;
+  StatusWidget(net, fresh).draw(f.canvas, f.ctx);
+  TEST_ASSERT_EQUAL(0, (int)f.canvas.ops.size());
+}
+
+void test_status_shows_local_time_of_newest_data() {
+  Fixture f;
+  fake::Network net;
+  fake::Freshness fresh;
+  fresh.newest = kNow - 5 * 60;  // 17:40 UTC = 18:40 MEZ
+  StatusWidget(net, fresh).draw(f.canvas, f.ctx);
+  assertText(f.canvas, "Daten 18:40", 874, 524, Font::HelvR08, Align::Right, Color::Black);
+}
+
+// ====================================================================== Icons
+
+static fake::Canvas iconFor(int code) {
+  fake::Canvas c;
+  drawWeatherIcon(c, 100, 100, 100, code);
+  return c;
+}
+
+void test_icons_are_black_and_white_only() {
+  const int codes[] = {0, 1, 3, 45, 51, 63, 73, 95, -1};
+  for (int code : codes) {
+    fake::Canvas c = iconFor(code);
+    TEST_ASSERT_TRUE(c.ops.size() > 0);
+    for (const auto& op : c.ops) TEST_ASSERT_TRUE(op.color != Color::Accent);
+  }
+}
+
+void test_icon_sun_and_cloud_shapes() {
+  fake::Canvas sun = iconFor(0);
+  TEST_ASSERT_EQUAL(1, sun.count(Op::Circle));
+  TEST_ASSERT_EQUAL(8 * 9, sun.count(Op::Line));  // 8 Strahlen, je 3x3 Linien
+  TEST_ASSERT_EQUAL(20, sun.ops[0].a);            // Radius = 0.2 * 100
+
+  fake::Canvas cloud = iconFor(3);
+  TEST_ASSERT_EQUAL(3, cloud.count(Op::Circle, Color::Black));
+  TEST_ASSERT_EQUAL(3, cloud.count(Op::Circle, Color::White));  // Innenflaeche
+  TEST_ASSERT_EQUAL(0, cloud.count(Op::Line));
+}
+
+void test_icon_precipitation_variants() {
+  TEST_ASSERT_EQUAL(3 * 9, iconFor(61).count(Op::Line));      // leichter Regen: 3 Tropfen
+  TEST_ASSERT_EQUAL(4 * 9, iconFor(63).count(Op::Line));      // starker Regen: 4 Tropfen
+  TEST_ASSERT_EQUAL(3 * 3 * 9, iconFor(71).count(Op::Line));  // 3 Flocken a 3 Striche
+  fake::Canvas thunder = iconFor(95);
+  TEST_ASSERT_EQUAL(2, thunder.count(Op::Triangle));
+  TEST_ASSERT_EQUAL(0, thunder.count(Op::Line));
+  fake::Canvas fog = iconFor(45);
+  TEST_ASSERT_EQUAL(3 * 9, fog.count(Op::Line));
+}
+
+void test_icon_geometry_matches_original_truncation() {
+  // Sonne bei Code 0: Strahl nach rechts von (cx+30, cy) bis (cx+46, cy)
+  fake::Canvas sun = iconFor(0);
+  const Op* ray = nullptr;
+  for (const auto& op : sun.ops)
+    if (op.kind == Op::Line && op.y == 100 && op.b == 100 && op.x > 100) {
+      ray = &op;
+      break;
+    }
+  TEST_ASSERT_NOT_NULL(ray);
+  TEST_ASSERT_EQUAL(129, ray->x);  // dx = -1 der 3 px dicken Linie
+  TEST_ASSERT_EQUAL(145, ray->a);
+}
+
+// ====================================================================== Bildschirm
+
+void test_screen_clears_white_then_draws_widgets_in_order() {
+  Fixture f;
+  WeatherData w;
+  BitcoinData b;
+  RectWidget divider(548, 22, 2, 205, Color::Accent);
+  BitcoinWidget btc(b, 6);
+  Screen s;
+  s.add(divider);
+  s.add(btc);
+  s.draw(f.canvas, f.ctx);
+  TEST_ASSERT_TRUE(f.canvas.ops[0].kind == Op::FillScreen);
+  TEST_ASSERT_TRUE(f.canvas.ops[0].color == Color::White);
+  TEST_ASSERT_TRUE(f.canvas.ops[1].kind == Op::Rect);
+  TEST_ASSERT_EQUAL(548, f.canvas.ops[1].x);
+  TEST_ASSERT_TRUE(f.canvas.ops[2].kind == Op::Text);
+  TEST_ASSERT_EQUAL(2, s.size());
+}
+
+void test_screen_capacity() {
+  Screen s;
+  RectWidget r(0, 0, 1, 1, Color::Black);
+  for (int i = 0; i < Screen::kMaxWidgets; i++) TEST_ASSERT_TRUE(s.add(r));
+  TEST_ASSERT_FALSE(s.add(r));
+}
+
+void test_full_dashboard_uses_red_only_for_headings_and_lines() {
+  Fixture f;
+  WeatherData w = sampleWeather();
+  BitcoinData b;
+  b.valid = true;
+  b.usd = 98765;
+  b.chf = 87654;
+  b.change24h = 2.5f;
+  QuoteData spx, gold;
+  spx.valid = true;
+  spx.close = 6745.1f;
+  spx.changePct = 0.2f;
+  spx.closeTime = kThu1430;
+  fake::Network net;
+  fake::Freshness fresh;
+  fresh.newest = kNow;
+
+  ClockWidget clock(w, "Bern");
+  RectWidget divider(layout::kDividerX, layout::kDividerY, layout::kDividerW, layout::kDividerH,
+                     Color::Accent);
+  BitcoinWidget btcW(b, 6);
+  QuoteWidget spxW(spx, 82, "S&P 500", "");
+  QuoteWidget goldW(gold, 158, "Gold (Unze)", "$ ");
+  ForecastWidget forecast(w);
+  StatusWidget status(net, fresh);
+  Screen s;
+  s.add(clock);
+  s.add(divider);
+  s.add(btcW);
+  s.add(spxW);
+  s.add(goldW);
+  s.add(forecast);
+  s.add(status);
+  s.draw(f.canvas, f.ctx);
+
+  const std::set<std::string> headings = {"Bitcoin",   "S&P 500",   "Gold (Unze)", "Heute",
+                                          "Morgen",    "Mo 23.11.", "Di 24.11.",   "Mi 25.11."};
+  for (const auto& op : f.canvas.ops) {
+    if (op.color != Color::Accent) continue;
+    if (op.kind == Op::Text) {
+      TEST_ASSERT_TRUE_MESSAGE(headings.count(op.text) == 1, op.text.c_str());
+    } else {
+      TEST_ASSERT_TRUE(op.kind == Op::Rect || op.kind == Op::VLine);
+    }
+  }
+  // alle Ueberschriften sind tatsaechlich rot
+  for (const auto& h : headings) {
+    const Op* op = f.canvas.findText(h);
+    TEST_ASSERT_NOT_NULL_MESSAGE(op, h.c_str());
+    TEST_ASSERT_TRUE(op->color == Color::Accent);
+  }
+  // Gold ohne Daten, Rest mit Daten
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("keine Daten"));
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("$ 98'765"));
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("6'745.10"));
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("Daten 18:45"));
+  // Trennlinien: senkrecht oben, waagrecht ueber der Prognose
+  TEST_ASSERT_EQUAL(2, f.canvas.count(Op::Rect, Color::Accent));
+}
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_clock_without_valid_time_shows_placeholder);
+  RUN_TEST(test_clock_shows_time_date_and_current_weather);
+  RUN_TEST(test_clock_pads_hours_and_minutes);
+  RUN_TEST(test_clock_long_date_falls_back_to_smaller_font);
+  RUN_TEST(test_bitcoin_without_data);
+  RUN_TEST(test_bitcoin_with_data);
+  RUN_TEST(test_bitcoin_without_24h_change);
+  RUN_TEST(test_quote_without_data);
+  RUN_TEST(test_quote_with_data_and_local_close_day);
+  RUN_TEST(test_quote_close_day_uses_local_timezone);
+  RUN_TEST(test_bitcoin_missing_chf_shows_placeholder);
+  RUN_TEST(test_market_blocks_are_stacked_76px_apart);
+  RUN_TEST(test_forecast_without_data_shows_loading_text);
+  RUN_TEST(test_forecast_five_columns_starting_today);
+  RUN_TEST(test_forecast_with_fewer_days_after_start);
+  RUN_TEST(test_forecast_missing_temperatures_show_placeholder);
+  RUN_TEST(test_clock_missing_current_temperature_shows_placeholder);
+  RUN_TEST(test_status_disconnected);
+  RUN_TEST(test_status_without_any_data_draws_nothing);
+  RUN_TEST(test_status_shows_local_time_of_newest_data);
+  RUN_TEST(test_icons_are_black_and_white_only);
+  RUN_TEST(test_icon_sun_and_cloud_shapes);
+  RUN_TEST(test_icon_precipitation_variants);
+  RUN_TEST(test_icon_geometry_matches_original_truncation);
+  RUN_TEST(test_screen_clears_white_then_draws_widgets_in_order);
+  RUN_TEST(test_screen_capacity);
+  RUN_TEST(test_full_dashboard_uses_red_only_for_headings_and_lines);
+  return UNITY_END();
+}

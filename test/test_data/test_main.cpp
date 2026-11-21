@@ -1,0 +1,635 @@
+// JSON-Parser, Datenquellen (mit Fake-HTTP) und FetchCoordinator.
+
+#include <unity.h>
+
+#include <cmath>
+#include <string>
+#include <vector>
+
+#include "../support/Fakes.h"
+#include "../support/Fixtures.h"
+#include "data/FetchCoordinator.h"
+#include "data/Parsers.h"
+#include "data/Providers.h"
+
+using namespace dash;
+using namespace fixtures;
+
+void setUp() {}
+void tearDown() {}
+
+static JsonDocument parse(const std::string& json) {
+  JsonDocument doc;
+  DeserializationError err = deserializeJson(doc, json);
+  TEST_ASSERT_FALSE_MESSAGE(err, err.c_str());
+  return doc;
+}
+
+// ====================================================================== Open-Meteo
+
+void test_openmeteo_parses_current_and_six_days() {
+  WeatherData w;
+  TEST_ASSERT_TRUE(parseOpenMeteo(parse(openMeteo()).as<JsonVariantConst>(), w));
+  TEST_ASSERT_TRUE(w.valid);
+  TEST_ASSERT_EQUAL_FLOAT(3.4f, w.currentTemp);
+  TEST_ASSERT_EQUAL(3, w.currentCode);
+  TEST_ASSERT_EQUAL_STRING("2026-11-20", w.days[0].date);
+  TEST_ASSERT_EQUAL_STRING("2026-11-25", w.days[5].date);
+  TEST_ASSERT_EQUAL(61, w.days[0].code);
+  TEST_ASSERT_EQUAL_FLOAT(7.8f, w.days[0].tmax);
+  TEST_ASSERT_EQUAL_FLOAT(-0.6f, w.days[1].tmin);
+  TEST_ASSERT_EQUAL(85, w.days[0].rain);
+  TEST_ASSERT_EQUAL(0, w.days[2].rain);
+}
+
+void test_openmeteo_null_rain_becomes_unknown() {
+  WeatherData w;
+  TEST_ASSERT_TRUE(parseOpenMeteo(parse(openMeteo()).as<JsonVariantConst>(), w));
+  TEST_ASSERT_EQUAL(-1, w.days[5].rain);
+}
+
+void test_openmeteo_partial_response_uses_defaults() {
+  WeatherData w;
+  TEST_ASSERT_TRUE(parseOpenMeteo(parse(openMeteoPartial()).as<JsonVariantConst>(), w));
+  TEST_ASSERT_TRUE(std::isnan(w.currentTemp));
+  TEST_ASSERT_EQUAL(-1, w.currentCode);
+  TEST_ASSERT_EQUAL_STRING("2026-11-22", w.days[1].date);
+  TEST_ASSERT_EQUAL(-1, w.days[1].code);  // weather_code hat nur 1 Element
+  TEST_ASSERT_TRUE(std::isnan(w.days[1].tmin));
+  TEST_ASSERT_EQUAL(-1, w.days[0].rain);  // Feld fehlt ganz
+  TEST_ASSERT_EQUAL_STRING("", w.days[2].date);
+}
+
+void test_openmeteo_without_dates_is_rejected_and_keeps_data() {
+  WeatherData w;
+  TEST_ASSERT_TRUE(parseOpenMeteo(parse(openMeteo()).as<JsonVariantConst>(), w));
+  TEST_ASSERT_FALSE(parseOpenMeteo(
+      parse(R"({"current":{"temperature_2m":9.9},"daily":{}})").as<JsonVariantConst>(), w));
+  TEST_ASSERT_FALSE(parseOpenMeteo(
+      parse(R"({"daily":{"time":[],"temperature_2m_max":[1]}})").as<JsonVariantConst>(), w));
+  TEST_ASSERT_FALSE(
+      parseOpenMeteo(parse(R"({"daily":{"time":[20261121]}})").as<JsonVariantConst>(), w));
+  TEST_ASSERT_TRUE(w.valid);
+  TEST_ASSERT_EQUAL_FLOAT(3.4f, w.currentTemp);
+  TEST_ASSERT_EQUAL_STRING("2026-11-20", w.days[0].date);
+  TEST_ASSERT_EQUAL_FLOAT(7.8f, w.days[0].tmax);
+}
+
+void test_openmeteo_filter_keeps_all_parsed_fields() {
+  JsonDocument filter;
+  buildOpenMeteoFilter(filter);
+  JsonDocument doc;
+  TEST_ASSERT_FALSE(deserializeJson(doc, openMeteo(), DeserializationOption::Filter(filter)));
+  TEST_ASSERT_TRUE(doc["daily_units"].isNull());  // Ballast verworfen
+  WeatherData filtered, full;
+  TEST_ASSERT_TRUE(parseOpenMeteo(doc.as<JsonVariantConst>(), filtered));
+  TEST_ASSERT_TRUE(parseOpenMeteo(parse(openMeteo()).as<JsonVariantConst>(), full));
+  TEST_ASSERT_EQUAL_FLOAT(full.currentTemp, filtered.currentTemp);
+  TEST_ASSERT_EQUAL(full.currentCode, filtered.currentCode);
+  for (int i = 0; i < kForecastDays; i++) {
+    TEST_ASSERT_EQUAL_STRING(full.days[i].date, filtered.days[i].date);
+    TEST_ASSERT_EQUAL(full.days[i].code, filtered.days[i].code);
+    TEST_ASSERT_EQUAL_FLOAT(full.days[i].tmax, filtered.days[i].tmax);
+    TEST_ASSERT_EQUAL_FLOAT(full.days[i].tmin, filtered.days[i].tmin);
+    TEST_ASSERT_EQUAL(full.days[i].rain, filtered.days[i].rain);
+  }
+}
+
+void test_openmeteo_error_body_keeps_previous_data() {
+  WeatherData w;
+  TEST_ASSERT_TRUE(parseOpenMeteo(parse(openMeteo()).as<JsonVariantConst>(), w));
+  TEST_ASSERT_FALSE(parseOpenMeteo(parse(openMeteoError()).as<JsonVariantConst>(), w));
+  TEST_ASSERT_TRUE(w.valid);
+  TEST_ASSERT_EQUAL_FLOAT(3.4f, w.currentTemp);
+  TEST_ASSERT_EQUAL_STRING("2026-11-20", w.days[0].date);
+}
+
+void test_openmeteo_daily_not_an_object() {
+  WeatherData w;
+  TEST_ASSERT_FALSE(parseOpenMeteo(parse(R"({"daily":[1,2,3]})").as<JsonVariantConst>(), w));
+  TEST_ASSERT_FALSE(parseOpenMeteo(parse("null").as<JsonVariantConst>(), w));
+  TEST_ASSERT_FALSE(w.valid);
+}
+
+void test_openmeteo_overlong_date_is_truncated_safely() {
+  WeatherData w;
+  TEST_ASSERT_TRUE(parseOpenMeteo(
+      parse(R"({"daily":{"time":["2026-11-21T00:00:00Z"]}})").as<JsonVariantConst>(), w));
+  TEST_ASSERT_EQUAL_STRING("2026-11-21", w.days[0].date);
+}
+
+// ====================================================================== CoinGecko
+
+void test_coingecko_parses_prices_and_change() {
+  BitcoinData b;
+  TEST_ASSERT_TRUE(parseCoinGecko(parse(coinGecko()).as<JsonVariantConst>(), b));
+  TEST_ASSERT_TRUE(b.valid);
+  TEST_ASSERT_EQUAL_FLOAT(98765.43f, b.usd);
+  TEST_ASSERT_EQUAL_FLOAT(87654.32f, b.chf);
+  TEST_ASSERT_FLOAT_WITHIN(1e-5f, -1.2345678f, b.change24h);
+}
+
+void test_coingecko_integer_price_and_missing_change() {
+  BitcoinData b;
+  TEST_ASSERT_TRUE(parseCoinGecko(parse(coinGeckoNoChange()).as<JsonVariantConst>(), b));
+  TEST_ASSERT_EQUAL_FLOAT(45000.0f, b.usd);
+  TEST_ASSERT_TRUE(std::isnan(b.change24h));
+}
+
+void test_coingecko_rate_limit_body_keeps_previous_data() {
+  BitcoinData b;
+  TEST_ASSERT_TRUE(parseCoinGecko(parse(coinGecko()).as<JsonVariantConst>(), b));
+  TEST_ASSERT_FALSE(parseCoinGecko(parse(coinGeckoRateLimit()).as<JsonVariantConst>(), b));
+  TEST_ASSERT_FALSE(parseCoinGecko(parse(coinGeckoNullUsd()).as<JsonVariantConst>(), b));
+  TEST_ASSERT_TRUE(b.valid);
+  TEST_ASSERT_EQUAL_FLOAT(98765.43f, b.usd);
+}
+
+void test_coingecko_empty_object() {
+  BitcoinData b;
+  TEST_ASSERT_FALSE(parseCoinGecko(parse("{}").as<JsonVariantConst>(), b));
+  TEST_ASSERT_FALSE(b.valid);
+}
+
+// ====================================================================== Yahoo
+
+void test_yahoo_sp500_during_trading_takes_thursday() {
+  QuoteData q;
+  const std::string json = sp500Week(kFri1430, kFri2100);
+  TEST_ASSERT_TRUE(parseYahooChart(parse(json).as<JsonVariantConst>(), kFri1430 + 7200, q));
+  TEST_ASSERT_TRUE(q.valid);
+  TEST_ASSERT_EQUAL_FLOAT(6745.10f, q.close);
+  TEST_ASSERT_EQUAL(kThu1430, (long)q.closeTime);
+  TEST_ASSERT_FLOAT_WITHIN(1e-3f, 0.19578f, q.changePct);
+}
+
+void test_yahoo_sp500_after_close_takes_friday() {
+  QuoteData q;
+  const std::string json = sp500Week(kFri1430, kFri2100);
+  TEST_ASSERT_TRUE(parseYahooChart(parse(json).as<JsonVariantConst>(), kFri2100 + 60, q));
+  TEST_ASSERT_EQUAL_FLOAT(6760.55f, q.close);
+  TEST_ASSERT_EQUAL(kFri1430, (long)q.closeTime);
+}
+
+void test_yahoo_sp500_weekend_and_monday_premarket_take_friday() {
+  QuoteData q;
+  TEST_ASSERT_TRUE(parseYahooChart(parse(sp500Week(kFri1430, kFri2100)).as<JsonVariantConst>(),
+                                   1795283100 /* Sa */, q));
+  TEST_ASSERT_EQUAL(kFri1430, (long)q.closeTime);
+  TEST_ASSERT_TRUE(parseYahooChart(
+      parse(sp500Week(kMon23_1430, kMon23_2100)).as<JsonVariantConst>(), kMon23_1430 - 3600, q));
+  TEST_ASSERT_EQUAL(kFri1430, (long)q.closeTime);
+}
+
+void test_yahoo_gold_bar_starting_before_session_is_in_progress() {
+  // Gold-Balken 05:00 UTC liegt innerhalb der Session 23:00 (Do) - 22:00 (Fr)
+  QuoteData q;
+  TEST_ASSERT_TRUE(parseYahooChart(parse(goldWeek(kThu2300, kFri2200)).as<JsonVariantConst>(),
+                                   kFri0500 + 6 * 3600, q));
+  TEST_ASSERT_EQUAL_FLOAT(2650.4f, q.close);
+  TEST_ASSERT_EQUAL(kThu0500, (long)q.closeTime);
+  // Nach Sessionende ist der Freitag abgeschlossen
+  TEST_ASSERT_TRUE(parseYahooChart(parse(goldWeek(kThu2300, kFri2200)).as<JsonVariantConst>(),
+                                   kFri2200 + 60, q));
+  TEST_ASSERT_EQUAL(kFri0500, (long)q.closeTime);
+}
+
+void test_yahoo_null_closes_are_skipped() {
+  // Feiertag am Donnerstag (close null) und laufender Freitag ohne Kurs
+  QuoteData q;
+  const std::string json =
+      yahooChart("^GSPC", kFri1430, kFri2100,
+                 "[1794839400,1794925800,1795012200,1795098600,1795185000]",
+                 "[6702.15,6688.40,6731.92,null,null]");
+  TEST_ASSERT_TRUE(parseYahooChart(parse(json).as<JsonVariantConst>(), kFri1430 + 60, q));
+  TEST_ASSERT_EQUAL_FLOAT(6731.92f, q.close);
+  TEST_ASSERT_EQUAL(kWed1430, (long)q.closeTime);
+  TEST_ASSERT_FLOAT_WITHIN(1e-3f, (6731.92f / 6688.40f - 1.0f) * 100.0f, q.changePct);
+}
+
+void test_yahoo_null_close_in_previous_day_uses_day_before() {
+  QuoteData q;
+  const std::string json =
+      yahooChart("^GSPC", kFri1430, kFri2100,
+                 "[1794839400,1794925800,1795012200,1795098600,1795185000]",
+                 "[6702.15,6688.40,null,6745.10,6760.55]");
+  TEST_ASSERT_TRUE(parseYahooChart(parse(json).as<JsonVariantConst>(), kFri2100, q));
+  TEST_ASSERT_EQUAL(kFri1430, (long)q.closeTime);
+  TEST_ASSERT_FLOAT_WITHIN(1e-3f, (6760.55f / 6745.10f - 1.0f) * 100.0f, q.changePct);
+}
+
+void test_yahoo_too_few_closes_fails_and_keeps_data() {
+  QuoteData q;
+  TEST_ASSERT_TRUE(
+      parseYahooChart(parse(sp500Week(kFri1430, kFri2100)).as<JsonVariantConst>(), kFri2100, q));
+  const std::string json = yahooChart("^GSPC", kFri1430, kFri2100,
+                                      "[1795098600,1795185000]", "[null,6760.55]");
+  TEST_ASSERT_FALSE(parseYahooChart(parse(json).as<JsonVariantConst>(), kFri2100, q));
+  TEST_ASSERT_TRUE(q.valid);
+  TEST_ASSERT_EQUAL_FLOAT(6760.55f, q.close);
+  TEST_ASSERT_EQUAL(kFri1430, (long)q.closeTime);
+}
+
+void test_yahoo_mismatched_array_lengths_use_shorter() {
+  QuoteData q;
+  const std::string json = yahooChart("^GSPC", 0, 0, "[1794839400,1794925800,1795012200]",
+                                      "[6702.15,6688.40,6731.92,6745.10,6760.55]");
+  TEST_ASSERT_TRUE(parseYahooChart(parse(json).as<JsonVariantConst>(), kFri2100, q));
+  TEST_ASSERT_EQUAL(kWed1430, (long)q.closeTime);
+}
+
+void test_yahoo_uses_most_recent_bars_when_range_is_long() {
+  // 20 Tagesbalken (mehr als intern gespeichert): die juengsten muessen zaehlen
+  std::string ts = "[", cl = "[";
+  for (int i = 0; i < 20; i++) {
+    ts += std::to_string(kFri1430 - (19 - i) * 86400L) + (i < 19 ? "," : "]");
+    cl += std::to_string(1000 + i) + (i < 19 ? "," : "]");
+  }
+  QuoteData q;
+  TEST_ASSERT_TRUE(parseYahooChart(
+      parse(yahooChart("^GSPC", kFri1430, kFri2100, ts, cl)).as<JsonVariantConst>(), kFri2100, q));
+  TEST_ASSERT_EQUAL_FLOAT(1019.0f, q.close);
+  TEST_ASSERT_EQUAL(kFri1430, (long)q.closeTime);
+  TEST_ASSERT_FLOAT_WITHIN(1e-3f, (1019.0f / 1018.0f - 1.0f) * 100.0f, q.changePct);
+}
+
+void test_yahoo_non_numeric_and_zero_closes_are_skipped() {
+  QuoteData q;
+  const std::string json =
+      yahooChart("^GSPC", kFri1430, kFri2100,
+                 "[1794839400,1794925800,1795012200,1795098600,1795185000]",
+                 R"([6702.15,6688.40,"n/a",0,6760.55])");
+  TEST_ASSERT_TRUE(parseYahooChart(parse(json).as<JsonVariantConst>(), kFri2100, q));
+  TEST_ASSERT_EQUAL(kFri1430, (long)q.closeTime);
+  TEST_ASSERT_FLOAT_WITHIN(1e-3f, (6760.55f / 6688.40f - 1.0f) * 100.0f, q.changePct);
+  TEST_ASSERT_TRUE(std::isfinite(q.changePct));
+}
+
+void test_yahoo_filter_keeps_all_parsed_fields() {
+  JsonDocument filter;
+  buildYahooChartFilter(filter);
+  JsonDocument doc;
+  TEST_ASSERT_FALSE(deserializeJson(doc, sp500Week(kFri1430, kFri2100),
+                                    DeserializationOption::Filter(filter)));
+  TEST_ASSERT_TRUE(doc["chart"]["result"][0]["meta"]["validRanges"].isNull());
+  TEST_ASSERT_TRUE(doc["chart"]["result"][0]["indicators"]["quote"][0]["open"].isNull());
+  QuoteData q;
+  TEST_ASSERT_TRUE(parseYahooChart(doc.as<JsonVariantConst>(), kFri1430 + 7200, q));
+  TEST_ASSERT_EQUAL_FLOAT(6745.10f, q.close);  // Handelszeit erkannt -> Donnerstag
+  TEST_ASSERT_EQUAL(kThu1430, (long)q.closeTime);
+}
+
+void test_yahoo_not_found_and_garbage() {
+  QuoteData q;
+  TEST_ASSERT_FALSE(parseYahooChart(parse(yahooNotFound()).as<JsonVariantConst>(), 0, q));
+  TEST_ASSERT_FALSE(parseYahooChart(parse(R"({"chart":{"result":[]}})").as<JsonVariantConst>(), 0, q));
+  TEST_ASSERT_FALSE(parseYahooChart(
+      parse(R"({"chart":{"result":[{"meta":{}}]}})").as<JsonVariantConst>(), 0, q));
+  TEST_ASSERT_FALSE(q.valid);
+}
+
+// ====================================================================== Datenquellen
+
+void test_weather_provider_url_and_fetch() {
+  fake::HttpClient http;
+  fake::Logger log;
+  WeatherProvider p(http, log, 46.9480, 7.4474, 30);
+  http.respond("api.open-meteo.com", 200, openMeteo());
+  TEST_ASSERT_TRUE(p.fetch(0));
+  TEST_ASSERT_EQUAL(1, (int)http.requests.size());
+  TEST_ASSERT_EQUAL_STRING(
+      "https://api.open-meteo.com/v1/forecast?latitude=46.9480&longitude=7.4474"
+      "&current=temperature_2m,weather_code"
+      "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+      "&timezone=auto&forecast_days=6",
+      http.requests[0].c_str());
+  TEST_ASSERT_TRUE(p.data().valid);
+  TEST_ASSERT_TRUE(http.usedFilter.at(0));
+  TEST_ASSERT_EQUAL(30, p.intervalMinutes());
+  TEST_ASSERT_EQUAL_STRING("Wetter: 3.4 C, Code 3\n", log.lines.at(0).c_str());
+}
+
+void test_weather_provider_http_error_keeps_data() {
+  fake::HttpClient http;
+  dash::NullLogger log;
+  WeatherProvider p(http, log, 46.9480, 7.4474, 30);
+  http.respond("open-meteo", 200, openMeteo());
+  TEST_ASSERT_TRUE(p.fetch(0));
+  http.respond("open-meteo", 503, "Service Unavailable");
+  TEST_ASSERT_FALSE(p.fetch(0));
+  http.respond("open-meteo", 400, openMeteoError());
+  TEST_ASSERT_FALSE(p.fetch(0));
+  http.respond("open-meteo", 200, R"({"daily":{"time":["2026-)");  // abgeschnitten
+  TEST_ASSERT_FALSE(p.fetch(0));
+  http.respond("open-meteo", 200, "<html>Bad Gateway</html>");
+  TEST_ASSERT_FALSE(p.fetch(0));
+  TEST_ASSERT_TRUE(p.data().valid);
+  TEST_ASSERT_EQUAL_FLOAT(3.4f, p.data().currentTemp);
+}
+
+void test_bitcoin_provider() {
+  fake::HttpClient http;
+  fake::Logger log;
+  BitcoinProvider p(http, log, 10);
+  TEST_ASSERT_FALSE(p.fetch(0));  // keine Verbindung
+  TEST_ASSERT_FALSE(p.data().valid);
+  http.respond("api.coingecko.com", 200, coinGecko());
+  TEST_ASSERT_TRUE(p.fetch(0));
+  TEST_ASSERT_EQUAL_STRING(
+      "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd,chf"
+      "&include_24hr_change=true",
+      http.requests.back().c_str());
+  TEST_ASSERT_EQUAL_STRING("Bitcoin: 98765 USD\n", log.lines.at(0).c_str());
+  http.respond("api.coingecko.com", 429, coinGeckoRateLimit());
+  TEST_ASSERT_FALSE(p.fetch(0));
+  TEST_ASSERT_EQUAL_FLOAT(98765.43f, p.data().usd);
+}
+
+void test_yahoo_provider_uses_symbol_and_now() {
+  fake::HttpClient http;
+  fake::Logger log;
+  YahooQuoteProvider spx(http, log, "%5EGSPC", "S&P 500", 30);
+  YahooQuoteProvider gold(http, log, "GC%3DF", "Gold", 30);
+  http.respond("chart/%5EGSPC?", 200, sp500Week(kFri1430, kFri2100));
+  http.respond("chart/GC%3DF?", 200, goldWeek(kThu2300, kFri2200));
+
+  TEST_ASSERT_TRUE(spx.fetch(kFri1430 + 60));
+  TEST_ASSERT_EQUAL_STRING(
+      "https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?range=5d&interval=1d",
+      http.requests.back().c_str());
+  TEST_ASSERT_EQUAL(kThu1430, (long)spx.data().closeTime);
+  TEST_ASSERT_EQUAL_STRING("S&P 500: 6745.10 (+0.20%)\n", log.lines.back().c_str());
+
+  TEST_ASSERT_TRUE(gold.fetch(kFri2200));
+  TEST_ASSERT_EQUAL_STRING("Gold", gold.name());
+  TEST_ASSERT_TRUE(http.usedFilter.back());
+  TEST_ASSERT_EQUAL_FLOAT(2661.9f, gold.data().close);
+  // Quellen sind unabhaengig voneinander
+  TEST_ASSERT_EQUAL_FLOAT(6745.10f, spx.data().close);
+}
+
+void test_yahoo_provider_refuses_without_valid_time() {
+  fake::HttpClient http;
+  fake::Logger log;
+  YahooQuoteProvider spx(http, log, "%5EGSPC", "S&P 500", 30);
+  http.respond("chart/%5EGSPC?", 200, sp500Week(kFri1430, kFri2100));
+  TEST_ASSERT_FALSE(spx.fetch(42));  // Uhr seit Boot, noch kein NTP
+  TEST_ASSERT_EQUAL(0, (int)http.requests.size());
+  TEST_ASSERT_FALSE(spx.data().valid);
+  TEST_ASSERT_EQUAL_STRING("S&P 500: Uhrzeit noch nicht gestellt\n", log.lines.at(0).c_str());
+}
+
+// ====================================================================== FetchCoordinator
+
+static const time_t T0 = 1795283100;
+
+// Ruft update() so oft auf, dass alle gleichzeitig faelligen Quellen drankommen.
+static void updateAll(FetchCoordinator& fc) {
+  for (int i = 0; i < FetchCoordinator::kMaxSources; i++) fc.update();
+}
+
+void test_coordinator_does_nothing_without_network() {
+  fake::Network net;
+  net.connected = false;
+  fake::Clock clock(T0);
+  dash::NullLogger log;
+  FetchCoordinator fc(net, clock, log);
+  fake::Provider p("A", 10);
+  fc.add(p);
+  fc.update(true);
+  TEST_ASSERT_EQUAL(0, p.calls);
+  TEST_ASSERT_EQUAL(1, net.ensureCalls);
+  TEST_ASSERT_EQUAL(0, fc.state(0).lastTry);  // nichts versucht
+}
+
+void test_coordinator_connects_only_when_something_is_due() {
+  fake::Network net;
+  fake::Clock clock(T0);
+  dash::NullLogger log;
+  FetchCoordinator fc(net, clock, log);
+  fake::Provider p("Bitcoin", 10);
+  fc.add(p);
+  fc.update();
+  TEST_ASSERT_EQUAL(1, net.ensureCalls);
+  for (int i = 0; i < 20; i++) {  // restliche Sekunden des Abruf-Fensters
+    clock.advance(1);
+    fc.update();
+  }
+  TEST_ASSERT_EQUAL(1, net.ensureCalls);  // kein (evtl. 20 s blockierender) Verbindungsaufbau
+  TEST_ASSERT_EQUAL(1, p.calls);
+  FetchCoordinator empty(net, clock, log);
+  empty.update(true);
+  TEST_ASSERT_EQUAL(1, net.ensureCalls);
+}
+
+void test_coordinator_fetches_one_source_per_update_in_registration_order() {
+  fake::Network net;
+  fake::Clock clock(T0);
+  dash::NullLogger log;
+  FetchCoordinator fc(net, clock, log);
+  std::vector<std::string> calls;
+  fake::Provider a("Wetter", 30, &calls), b("Bitcoin", 10, &calls), c("S&P", 30, &calls);
+  fc.add(a);
+  fc.add(b);
+  fc.add(c);
+  fc.update();
+  TEST_ASSERT_EQUAL(1, (int)calls.size());
+  TEST_ASSERT_EQUAL_STRING("Wetter", calls[0].c_str());
+  clock.advance(1);  // naechster loop()-Durchlauf
+  fc.update();
+  clock.advance(1);
+  fc.update();
+  clock.advance(1);
+  fc.update();  // nichts mehr faellig
+  TEST_ASSERT_EQUAL(3, (int)calls.size());
+  TEST_ASSERT_EQUAL_STRING("Bitcoin", calls[1].c_str());
+  TEST_ASSERT_EQUAL_STRING("S&P", calls[2].c_str());
+  TEST_ASSERT_EQUAL(T0, a.lastNow);
+  TEST_ASSERT_EQUAL(T0, fc.state(0).lastOk);
+  TEST_ASSERT_EQUAL(T0 + 2, fc.state(2).lastOk);
+  TEST_ASSERT_EQUAL(T0 + 2, fc.newestSuccess());
+}
+
+void test_coordinator_force_fetches_all_in_one_call() {
+  fake::Network net;
+  fake::Clock clock(T0);
+  dash::NullLogger log;
+  FetchCoordinator fc(net, clock, log);
+  std::vector<std::string> calls;
+  fake::Provider a("Wetter", 30, &calls), b("Bitcoin", 10, &calls);
+  fc.add(a);
+  fc.add(b);
+  fc.update(true);
+  TEST_ASSERT_EQUAL(2, (int)calls.size());
+  TEST_ASSERT_EQUAL_STRING("Wetter", calls[0].c_str());
+  TEST_ASSERT_EQUAL_STRING("Bitcoin", calls[1].c_str());
+  TEST_ASSERT_EQUAL(1, net.ensureCalls);
+}
+
+void test_coordinator_respects_intervals() {
+  fake::Network net;
+  fake::Clock clock(T0);
+  dash::NullLogger log;
+  FetchCoordinator fc(net, clock, log);
+  fake::Provider btc("Bitcoin", 10), weather("Wetter", 30);
+  fc.add(weather);
+  fc.add(btc);
+  updateAll(fc);
+  TEST_ASSERT_EQUAL(1, weather.calls);
+  TEST_ASSERT_EQUAL(1, btc.calls);
+  clock.advance(5 * 60);
+  updateAll(fc);
+  TEST_ASSERT_EQUAL(1, btc.calls);
+  clock.advance(5 * 60);  // +10 Min.
+  updateAll(fc);
+  TEST_ASSERT_EQUAL(2, btc.calls);
+  TEST_ASSERT_EQUAL(1, weather.calls);
+  clock.advance(20 * 60);  // +30 Min.
+  updateAll(fc);
+  TEST_ASSERT_EQUAL(2, weather.calls);
+  TEST_ASSERT_EQUAL(T0 + 30 * 60, fc.newestSuccess());
+}
+
+void test_coordinator_retries_failed_source_once_per_minute_and_logs() {
+  fake::Network net;
+  fake::Clock clock(T0);
+  fake::Logger log;
+  FetchCoordinator fc(net, clock, log);
+  fake::Provider p("Bitcoin", 10);
+  p.succeed = false;
+  fc.add(p);
+  fc.update();
+  clock.advance(30);  // gleiches Abruf-Fenster, 30 s spaeter
+  fc.update();
+  TEST_ASSERT_EQUAL(1, p.calls);
+  clock.advance(30);
+  fc.update();
+  TEST_ASSERT_EQUAL(2, p.calls);
+  TEST_ASSERT_EQUAL(0, fc.state(0).lastOk);
+  TEST_ASSERT_EQUAL(T0 + 60, fc.state(0).lastTry);
+  TEST_ASSERT_EQUAL(0, fc.newestSuccess());
+  TEST_ASSERT_EQUAL(2, (int)log.lines.size());
+  TEST_ASSERT_EQUAL_STRING("Abruf Bitcoin fehlgeschlagen\n", log.lines[0].c_str());
+}
+
+void test_coordinator_force_ignores_retry_wait() {
+  fake::Network net;
+  fake::Clock clock(T0);
+  dash::NullLogger log;
+  FetchCoordinator fc(net, clock, log);
+  fake::Provider p("Wetter", 30);
+  p.succeed = false;
+  fc.add(p);
+  fc.update();
+  fc.update(true);
+  TEST_ASSERT_EQUAL(2, p.calls);
+  // force erzwingt aber keinen Abruf, solange das Intervall nach Erfolg laeuft
+  p.succeed = true;
+  clock.advance(1);
+  fc.update(true);
+  TEST_ASSERT_EQUAL(3, p.calls);
+  fc.update(true);
+  TEST_ASSERT_EQUAL(3, p.calls);
+}
+
+void test_coordinator_without_valid_time_fetches_but_records_no_success() {
+  fake::Network net;
+  fake::Clock clock(12);  // Sekunden seit Boot, NTP noch nicht synchronisiert
+  dash::NullLogger log;
+  FetchCoordinator fc(net, clock, log);
+  fake::Provider p("Wetter", 30);
+  fc.add(p);
+  fc.update(true);  // Start: trotzdem holen, damit etwas angezeigt wird
+  TEST_ASSERT_EQUAL(1, p.calls);
+  TEST_ASSERT_EQUAL(0, fc.state(0).lastOk);  // kein falscher Stempel "Daten 01:00"
+  TEST_ASSERT_EQUAL(0, fc.newestSuccess());
+  clock.advance(30);
+  fc.update();
+  TEST_ASSERT_EQUAL(1, p.calls);  // weiterhin max. 1 Versuch pro Minute
+  clock.set(T0);  // NTP synchronisiert -> sofort neu holen und Erfolg vermerken
+  fc.update();
+  TEST_ASSERT_EQUAL(2, p.calls);
+  TEST_ASSERT_EQUAL(T0, fc.newestSuccess());
+  clock.advance(60);
+  fc.update();
+  TEST_ASSERT_EQUAL(2, p.calls);  // jetzt gilt wieder das Intervall
+}
+
+void test_coordinator_capacity() {
+  fake::Network net;
+  fake::Clock clock(T0);
+  dash::NullLogger log;
+  FetchCoordinator fc(net, clock, log);
+  fake::Provider p("X", 1);
+  for (int i = 0; i < FetchCoordinator::kMaxSources; i++) TEST_ASSERT_TRUE(fc.add(p));
+  TEST_ASSERT_FALSE(fc.add(p));
+  TEST_ASSERT_EQUAL(FetchCoordinator::kMaxSources, fc.size());
+}
+
+void test_coordinator_with_real_providers_and_fake_http() {
+  fake::Network net;
+  fake::Clock clock(kFri1430 + 3600);
+  fake::HttpClient http;
+  dash::NullLogger log;
+  FetchCoordinator fc(net, clock, log);
+  WeatherProvider weather(http, log, 46.948, 7.4474, 30);
+  BitcoinProvider btc(http, log, 10);
+  YahooQuoteProvider spx(http, log, "%5EGSPC", "S&P 500", 30);
+  fc.add(weather);
+  fc.add(btc);
+  fc.add(spx);
+  http.respond("open-meteo", 200, openMeteo());
+  http.respond("coingecko", 500, "");
+  http.respond("%5EGSPC", 200, sp500Week(kFri1430, kFri2100));
+  fc.update(true);
+  TEST_ASSERT_TRUE(weather.data().valid);
+  TEST_ASSERT_FALSE(btc.data().valid);
+  TEST_ASSERT_TRUE(spx.data().valid);
+  TEST_ASSERT_EQUAL(kThu1430, (long)spx.data().closeTime);  // Clock-Zeit wurde verwendet
+  TEST_ASSERT_EQUAL(0, fc.state(1).lastOk);
+  TEST_ASSERT_EQUAL(clock.now(), fc.state(2).lastOk);
+}
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_openmeteo_parses_current_and_six_days);
+  RUN_TEST(test_openmeteo_null_rain_becomes_unknown);
+  RUN_TEST(test_openmeteo_partial_response_uses_defaults);
+  RUN_TEST(test_openmeteo_without_dates_is_rejected_and_keeps_data);
+  RUN_TEST(test_openmeteo_filter_keeps_all_parsed_fields);
+  RUN_TEST(test_openmeteo_error_body_keeps_previous_data);
+  RUN_TEST(test_openmeteo_daily_not_an_object);
+  RUN_TEST(test_openmeteo_overlong_date_is_truncated_safely);
+  RUN_TEST(test_coingecko_parses_prices_and_change);
+  RUN_TEST(test_coingecko_integer_price_and_missing_change);
+  RUN_TEST(test_coingecko_rate_limit_body_keeps_previous_data);
+  RUN_TEST(test_coingecko_empty_object);
+  RUN_TEST(test_yahoo_sp500_during_trading_takes_thursday);
+  RUN_TEST(test_yahoo_sp500_after_close_takes_friday);
+  RUN_TEST(test_yahoo_sp500_weekend_and_monday_premarket_take_friday);
+  RUN_TEST(test_yahoo_gold_bar_starting_before_session_is_in_progress);
+  RUN_TEST(test_yahoo_null_closes_are_skipped);
+  RUN_TEST(test_yahoo_null_close_in_previous_day_uses_day_before);
+  RUN_TEST(test_yahoo_too_few_closes_fails_and_keeps_data);
+  RUN_TEST(test_yahoo_mismatched_array_lengths_use_shorter);
+  RUN_TEST(test_yahoo_uses_most_recent_bars_when_range_is_long);
+  RUN_TEST(test_yahoo_non_numeric_and_zero_closes_are_skipped);
+  RUN_TEST(test_yahoo_filter_keeps_all_parsed_fields);
+  RUN_TEST(test_yahoo_not_found_and_garbage);
+  RUN_TEST(test_weather_provider_url_and_fetch);
+  RUN_TEST(test_weather_provider_http_error_keeps_data);
+  RUN_TEST(test_bitcoin_provider);
+  RUN_TEST(test_yahoo_provider_uses_symbol_and_now);
+  RUN_TEST(test_yahoo_provider_refuses_without_valid_time);
+  RUN_TEST(test_coordinator_does_nothing_without_network);
+  RUN_TEST(test_coordinator_connects_only_when_something_is_due);
+  RUN_TEST(test_coordinator_fetches_one_source_per_update_in_registration_order);
+  RUN_TEST(test_coordinator_force_fetches_all_in_one_call);
+  RUN_TEST(test_coordinator_respects_intervals);
+  RUN_TEST(test_coordinator_retries_failed_source_once_per_minute_and_logs);
+  RUN_TEST(test_coordinator_force_ignores_retry_wait);
+  RUN_TEST(test_coordinator_without_valid_time_fetches_but_records_no_success);
+  RUN_TEST(test_coordinator_capacity);
+  RUN_TEST(test_coordinator_with_real_providers_and_fake_http);
+  return UNITY_END();
+}
