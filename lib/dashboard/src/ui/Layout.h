@@ -7,15 +7,16 @@ namespace layout {
 constexpr int kWidth = 880;
 constexpr int kHeight = 528;
 
+// Senkrechte Trennlinie zwischen Uhr und Kursen
+constexpr int kDividerX = 548, kDividerY = 22, kDividerW = 2, kDividerH = 205;
+
 // Linke Spalte: Uhrzeit, darunter kurzes Datum (links) und OeV (rechts), dann aktuelles Wetter
 constexpr int kClockX = 24;
 constexpr int kClockBaseline = 122;
 constexpr int kDateX = 26;
 constexpr int kDateBaseline = 176;  // HelvB24, optisch mittig zwischen den zwei OeV-Zeilen
 constexpr int kCurrentWeatherBaseline = 220;
-
-// Senkrechte Trennlinie zwischen Uhr und Kursen
-constexpr int kDividerX = 548, kDividerY = 22, kDividerW = 2, kDividerH = 205;
+constexpr int kCurrentWeatherMaxWidth = kDividerX - 10 - kDateX;  // breiter -> HelvB18
 
 // Rechts neben der Uhr (endet bei x=288): Sonne, UV-Index, Pollen
 constexpr int kOutdoorLabelX = 312;

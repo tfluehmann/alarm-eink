@@ -90,7 +90,7 @@ void test_clock_shows_time_date_and_current_weather() {
   ClockWidget(w, "Bern").draw(f.canvas, f.ctx);
   assertText(f.canvas, "18:45", 24, 122, Font::Logisoso92Digits, Align::Left, Color::Black);
   assertText(f.canvas, "Sa. 21. Nov 26", 26, 176, Font::HelvB24, Align::Left, Color::Black);
-  assertText(f.canvas, "Bern  ·  3.4 °C  ·  Bedeckt", 26, 220, Font::HelvB14, Align::Left,
+  assertText(f.canvas, "Bern · 3.4 °C · Bedeckt", 26, 220, Font::HelvB24, Align::Left,
              Color::Black);
 }
 
@@ -103,6 +103,16 @@ void test_clock_pads_hours_and_minutes() {
   TEST_ASSERT_NOT_NULL(f.canvas.findText("07:05"));
 }
 
+void test_clock_long_weather_line_falls_back_to_smaller_font() {
+  Fixture f;
+  f.canvas.charWidth = 20;  // "Bern · 3.4 °C · Bedeckt" = 27 Bytes -> 540 px > 512 px
+  WeatherData w = sampleWeather();
+  ClockWidget(w, "Bern").draw(f.canvas, f.ctx);
+  assertText(f.canvas, "Bern · 3.4 °C · Bedeckt", 26, 220, Font::HelvB18, Align::Left,
+             Color::Black);
+  TEST_ASSERT_EQUAL(512, layout::kCurrentWeatherMaxWidth);  // 10 px vor der Trennlinie
+}
+
 void test_clock_date_leaves_room_for_transit() {
   // Längstes Kurzdatum ist auf dem Gerät 226 px breit (HelvB24) -> endet vor den OeV-Zeilen
   TEST_ASSERT_TRUE(layout::kDateX + 226 + 10 <= layout::kTransitX);
@@ -111,7 +121,7 @@ void test_clock_date_leaves_room_for_transit() {
   TEST_ASSERT_TRUE(layout::kDateBaseline <
                    layout::kTransitFirstBaseline + layout::kTransitLineHeight);
   TEST_ASSERT_TRUE(layout::kTransitFirstBaseline + layout::kTransitLineHeight + 4 <
-                   layout::kCurrentWeatherBaseline - 14);
+                   layout::kCurrentWeatherBaseline - 18);
   // OeV endet vor der roten Trennlinie und beginnt unter der Pollen-Zeile
   TEST_ASSERT_TRUE(layout::kTransitRight < layout::kDividerX);
   TEST_ASSERT_TRUE(layout::kTransitFirstBaseline - 14 >
@@ -291,7 +301,7 @@ void test_clock_missing_current_temperature_shows_placeholder() {
   WeatherData w = sampleWeather();
   w.currentTemp = NAN;
   ClockWidget(w, "Bern").draw(f.canvas, f.ctx);
-  TEST_ASSERT_NOT_NULL(f.canvas.findText("Bern  ·  - °C  ·  Bedeckt"));
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("Bern · - °C · Bedeckt"));
 }
 
 // ====================================================================== Status
@@ -686,6 +696,7 @@ int main() {
   RUN_TEST(test_clock_without_valid_time_shows_placeholder);
   RUN_TEST(test_clock_shows_time_date_and_current_weather);
   RUN_TEST(test_clock_pads_hours_and_minutes);
+  RUN_TEST(test_clock_long_weather_line_falls_back_to_smaller_font);
   RUN_TEST(test_clock_date_leaves_room_for_transit);
   RUN_TEST(test_bitcoin_without_data);
   RUN_TEST(test_bitcoin_with_data);
