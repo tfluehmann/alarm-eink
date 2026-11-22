@@ -15,7 +15,7 @@ Verdrahtungspläne werden mit [WireViz](https://github.com/wireviz/WireViz) aus 
 
 | Ref | Teil | Bemerkung |
 |---|---|---|
-| U1 | Waveshare e-Paper ESP32 Driver Board (CP2102, Micro-USB) | Strom und Flashen über Micro-USB |
+| U1 | Waveshare e-Paper ESP32 Driver Board (ESP32-WROOM-32, CP2102, AMS1117-3.3, Micro-USB) | Strom und Flashen über Micro-USB; zweite, frei nutzbare LED „LED“ auf der Oberseite |
 | DSP | E-Paper HINK-E075A07-A0, 7.5", 880 × 528, schwarz/weiss/rot | über 24-Pin-Flachbandkabel an U1 |
 | U2 | Adafruit SCD-41 (5190) | CO₂ / Temperatur / Feuchte, I²C 0x62 |
 | W10 | Adafruit 4397 (oder SparkFun CAB-14988) | STEMMA QT → 4 × Dupont-Buchse, kein Löten |
@@ -38,13 +38,16 @@ Verdrahtungspläne werden mit [WireViz](https://github.com/wireviz/WireViz) aus 
 die Flash-Spannung). Vom Display belegt: GPIO 13, 14, 15, 25, 26, 27.
 **Frei für Erweiterungen:** GPIO 4, 16, 17, 18, 19, 23, 32, 33.
 
-### Offen: 3.3-V-Regler
-Der SCD41 zieht beim Messen kurz bis zu 205 mA aus dem 3V3-Pin. Der offizielle Schaltplan zeigt
-einen RT9193 (300 mA), auf diesem Board sitzt aber ein anderer Regler (SOT-223 neben der
-5V-Stiftleiste, Beschriftung noch unbekannt).
-- Regler der **1117-Klasse (~1 A)**: alles in Ordnung.
-- Nur **300 mA**: WLAN- und SCD41-Spitzen zusammen können einen Brownout auslösen. Abhilfe:
-  SCD41 im Low-Power-Modus betreiben (Software) oder über einen eigenen 3.3-V-Regler versorgen.
+### 3.3-V-Regler: AMS1117-3.3 (geklärt)
+Auf dem Board sitzt ein **AMS1117-3.3** (SOT-223 neben der 5V-Stiftleiste, Beschriftung auf
+Foto vom 22.11.2026 abgelesen), nicht der RT9193 aus dem offiziellen Schaltplan.
+- **Strom:** bis 1 A. WLAN-Spitzen (~0.4 A) und SCD41-Spitzen (bis 205 mA) sind kein Problem;
+  der SCD41 läuft direkt am 3V3-Pin.
+- **Spannungsreserve:** Der AMS1117 braucht ~1.1–1.3 V über der Ausgangsspannung, dazu kommt die
+  Schottky-Diode hinter der USB-Buchse (~0.3–0.4 V). Unter Last müssen am USB-Stecker daher
+  mindestens **~4.8 V** ankommen. Ein dünnes oder langes USB-Kabel unterschreitet das bei
+  WLAN-Spitzen — das war die Ursache der Brownout-Resets bei der ersten Inbetriebnahme.
+  → Kurzes, gutes Kabel und ein ordentliches Ladegerät verwenden.
 - **Nie** den Sensor an 5 V hängen, wenn weitere STEMMA-QT-Module mit Pull-ups an V+ in der
   Kette sind (I²C-Leitungen lägen dann bei 5 V, der ESP32 verträgt max. 3.6 V).
 
@@ -139,12 +142,11 @@ U1 hat eine Schottky-Diode zwischen USB-VBUS und dem 5V-Pin.
   oder das 5V-Kabel am Board abziehen. Normalfall später: Updates per WLAN (OTA).
 - Vor dem Verlassen darauf: Diode mit Multimeter (Diodentest) zwischen USB-VBUS und 5V-Pin prüfen.
 
-#### 3.3-V-Regler: noch zu klären
-Der offizielle Schaltplan zeigt einen RT9193 (300 mA, Strombegrenzung ~0.4 A). Auf diesem Board
-sitzt aber ein anderer Regler (SOT-223-Gehäuse neben der 5V-Stiftleiste), Beschriftung unbekannt.
-- Ist es ein Regler der **1117-Klasse (~1 A)**: alles wie geplant (Sensoren am 3V3-Pin).
-- Ist er nur **300 mA** stark: WLAN-Spitzen + SCD41-Spitzen (bis 205 mA) können einen Brownout
-  auslösen → Sensoren über einen eigenen 3.3-V-Regler versorgen (Plan wird dann angepasst).
+#### 3.3-V-Regler
+Auf dem Board sitzt ein AMS1117-3.3 (1 A, siehe Grundausbau): Strom reicht für Sensoren und WLAN.
+**Knapp ist aber die Spannung:** Netzteil min. 4.75 V, minus F1 (bis 0.2 V) und Leitungen ergibt
+am 5V-Pin ~4.5 V, der AMS1117 braucht ~4.4–4.6 V. Deshalb F1 nicht kleiner als MF-R075 wählen,
+die Leitung zum Board kurz halten und C2 einbauen. Unter Last am 5V-Pin nachmessen (Ziel ≥ 4.6 V).
 - **Nie** die STEMMA-QT-Kette mit 5 V versorgen: Die Pull-ups des VEML7700 hängen an V+, die
   I²C-Leitungen lägen dann bei 5 V (ESP32 verträgt max. 3.6 V).
 
