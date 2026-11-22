@@ -1,9 +1,9 @@
-# Blatt 2: Signale und Sensoren (alles 3.3 V)
+# OPTION (nicht verbaut) – Blatt 2: Signale und Sensoren (alles 3.3 V)
 # Rendern: .venv/bin/wireviz docs/wiring-signals.yml
 # Begruendungen: docs/hardware.md
 
 metadata:
-  title: E-Ink-Dashboard – Blatt 2 Signale und Sensoren
+  title: E-Ink-Dashboard – Option Beleuchtung (nicht verbaut), Blatt 2 Signale und Sensoren
 
 options:
   fontname: DejaVu Sans

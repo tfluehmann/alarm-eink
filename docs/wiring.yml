@@ -1,0 +1,66 @@
+# Grundausbau (verbaut): ESP32-Board ueber USB, CO2-Sensor SCD-41
+# Rendern: .venv/bin/wireviz docs/wiring.yml
+# Beschreibung: docs/hardware.md
+
+metadata:
+  title: E-Ink-Dashboard – Grundausbau
+
+options:
+  fontname: DejaVu Sans
+  bgcolor: WH
+
+connectors:
+  PS0:
+    type: USB-Ladegeraet 5 V, mind. 1 A
+    subtype: USB-A oder USB-C (mit passendem Kabel)
+    notes: Gutes, kurzes Kabel verwenden (duenne Kabel verursachten Brownout-Resets)
+    pinlabels: [VBUS 5V, GND]
+  U1USB:
+    type: Waveshare e-Paper ESP32 Driver Board
+    subtype: Micro-USB (Strom + Flashen)
+    notes: Kabel am Gehaeuse zugentlasten. BOOT-Taste erreichbar lassen
+    pinlabels: [VBUS 5V, GND]
+  U1:
+    type: Waveshare e-Paper ESP32 Driver Board
+    subtype: Stiftleisten, gezaehlt vom Ende gegenueber USB (O = oben, U = unten)
+    notes: Nie anschliessen - EN, SD0-SD3, CMD, CLK, P12 (Strapping). Freie Stifte mit Kapton abdecken
+    pins: [O1, U1, U3, U6]
+    pinlabels: [3V3, GND, GPIO22 SCL, GPIO21 SDA]
+  DSP:
+    type: E-Paper HINK-E075A07-A0, 7.5", 880 × 528
+    subtype: 24-Pin-FPC (Flachbandkabel)
+    notes: GPIO 13 CLK, 14 DIN, 15 CS, 25 BUSY, 26 RST, 27 DC (fest auf dem Board). Kabel nicht knicken
+    pinlabels: [FPC]
+  U1FPC:
+    type: Waveshare e-Paper ESP32 Driver Board
+    subtype: FPC-Buchse Display
+    pinlabels: [FPC]
+  U2:
+    type: Adafruit SCD-41 (5190)
+    subtype: STEMMA QT
+    notes: CO2 / Temperatur / Feuchte, I2C 0x62. Belueftete Ecke, mehrere cm weg vom Board
+    pinlabels: [GND, V+ (3.3 V), SDA, SCL]
+
+cables:
+  W0:
+    type: USB-Kabel → Micro-USB
+    colors: [RD, BK]
+  WD:
+    category: bundle
+    type: FPC-Flachbandkabel (Display)
+    colors: [GY]
+  W10:
+    type: Adafruit 4397 – STEMMA QT → Dupont-Buchsen, 150 mm
+    notes: Alternative - SparkFun CAB-14988 (gleiche Belegung)
+    colors: [BK, RD, BU, YE]
+
+connections:
+  - - PS0: [1, 2]
+    - W0: [1, 2]
+    - U1USB: [1, 2]
+  - - U1FPC: [1]
+    - WD: [1]
+    - DSP: [1]
+  - - U1: [U1, O1, U6, U3]
+    - W10: [1, 2, 3, 4]
+    - U2: [1, 2, 3, 4]

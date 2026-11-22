@@ -1,22 +1,85 @@
-# Hardware: Stromversorgung, Sensoren und Displaybeleuchtung
+# Hardware
 
-Stand: geprüfter Entwurf (Review durch drei unabhängige Prüfungen: Stromversorgung,
-Signale/Schnittstellen, Sicherheit/Montage). Noch nicht aufgebaut.
+Verbaut ist der **Grundausbau**: ESP32-Board mit E-Paper, Stromversorgung über USB und ein
+CO₂-/Temperatur-/Feuchtesensor. Eine **Displaybeleuchtung** ist fertig geplant und geprüft,
+aber **nicht verbaut** (siehe [Option: Displaybeleuchtung](#option-displaybeleuchtung-nicht-verbaut)).
 
-**Verdrahtungspläne** (mit [WireViz](https://github.com/wireviz/WireViz) aus YAML erzeugt):
+Verdrahtungspläne werden mit [WireViz](https://github.com/wireviz/WireViz) aus YAML erzeugt:
+`.venv/bin/wireviz docs/wiring.yml docs/wiring-power.yml docs/wiring-signals.yml`
+
+## Grundausbau (verbaut)
+
+**Verdrahtungsplan:** [wiring.svg](wiring.svg) (Quelle: `wiring.yml`)
+
+### Bauteile
+
+| Ref | Teil | Bemerkung |
+|---|---|---|
+| U1 | Waveshare e-Paper ESP32 Driver Board (CP2102, Micro-USB) | Strom und Flashen über Micro-USB |
+| DSP | E-Paper HINK-E075A07-A0, 7.5", 880 × 528, schwarz/weiss/rot | über 24-Pin-Flachbandkabel an U1 |
+| U2 | Adafruit SCD-41 (5190) | CO₂ / Temperatur / Feuchte, I²C 0x62 |
+| W10 | Adafruit 4397 (oder SparkFun CAB-14988) | STEMMA QT → 4 × Dupont-Buchse, kein Löten |
+| PS0 | USB-Ladegerät 5 V, mind. 1 A, mit kurzem, gutem Kabel | dünne/lange Kabel verursachten Brownout-Resets |
+
+**Bezugsquellen (Stand 22.11.2026):** Digi-Key Schweiz hat Sensor und Kabel an Lager
+(CHF 45.56 + CHF 23 Versand, Versand gratis ab CHF 70). Günstiger ist BerryBase.ch
+(Sensor CHF 45.65, Kabel CAB-14988 CHF 1.80, Versand CHF 9.50), sobald das Kabel wieder lieferbar ist.
+
+### Anschluss
+
+| SCD-41 (Kabel W10) | Board U1 (gezählt vom Ende gegenüber USB) |
+|---|---|
+| schwarz – GND | untere Leiste, Stift 1 (GND) |
+| rot – V+ | obere Leiste, Stift 1 (3V3) |
+| blau – SDA | untere Leiste, Stift 6 (GPIO 21) |
+| gelb – SCL | untere Leiste, Stift 3 (GPIO 22) |
+
+**Nie anschliessen:** EN (oben 2), SD0–SD3, CMD, CLK (interner Flash), P12 (Strapping-Pin für
+die Flash-Spannung). Vom Display belegt: GPIO 13, 14, 15, 25, 26, 27.
+**Frei für Erweiterungen:** GPIO 4, 16, 17, 18, 19, 23, 32, 33.
+
+### Offen: 3.3-V-Regler
+Der SCD41 zieht beim Messen kurz bis zu 205 mA aus dem 3V3-Pin. Der offizielle Schaltplan zeigt
+einen RT9193 (300 mA), auf diesem Board sitzt aber ein anderer Regler (SOT-223 neben der
+5V-Stiftleiste, Beschriftung noch unbekannt).
+- Regler der **1117-Klasse (~1 A)**: alles in Ordnung.
+- Nur **300 mA**: WLAN- und SCD41-Spitzen zusammen können einen Brownout auslösen. Abhilfe:
+  SCD41 im Low-Power-Modus betreiben (Software) oder über einen eigenen 3.3-V-Regler versorgen.
+- **Nie** den Sensor an 5 V hängen, wenn weitere STEMMA-QT-Module mit Pull-ups an V+ in der
+  Kette sind (I²C-Leitungen lägen dann bei 5 V, der ESP32 verträgt max. 3.6 V).
+
+### Gehäuse und Montage
+- **Kurzschlussgefahr durch die langen Stifte unter U1** (das Board hat keine Befestigungslöcher):
+  Board in eine Holz- oder 3D-Druck-Mulde setzen und mit Bändern oder Schrauben fixieren (nicht
+  kleben). Freie Stifte mit Kapton abdecken, krumme Stifte richten, kein Metall in der Nähe.
+- Dupont-Buchsen auf den Stiften mit etwas Heisskleber oder Kapton gegen Abrutschen sichern.
+- **SCD41** in einer belüfteten Ecke (Schlitze auf zwei Seiten), mehrere cm vom Board entfernt und
+  wenn möglich durch eine Holzwand getrennt (das Board erwärmt sich durch WLAN). Temperatur-Offset
+  nach ~1 h Betrieb gegen ein Referenzthermometer kalibrieren. Die automatische Kalibrierung
+  braucht etwa wöchentlich frische Luft (Lüften genügt).
+- Grüne Power-LED auf dem SCD-41 bei Bedarf abkleben oder Brücke SJ3 durchtrennen (nur schneiden).
+- USB-Kabel am Gehäuseeingang zugentlasten. Micro-USB-Buchse und BOOT-Taste erreichbar lassen
+  (Rückwand verschrauben), damit im Notfall per USB geflasht werden kann.
+- Flachbandkabel zum Display: kein Knick, Verriegelung zu, mit Kapton entlasten.
+
+## Option: Displaybeleuchtung (nicht verbaut)
+
+Geprüfter Entwurf für eine spätere Erweiterung (Review durch drei unabhängige Prüfungen:
+Stromversorgung, Signale/Schnittstellen, Sicherheit/Montage). Wird die Beleuchtung verbaut,
+ersetzt sie die USB-Versorgung des Grundausbaus durch ein separates 5-V-Netzteil.
+
+**Verdrahtungspläne:**
 - [Blatt 1 – Stromversorgung und Beleuchtung](wiring-power.svg) (Quelle: `wiring-power.yml`)
 - [Blatt 2 – Signale und Sensoren](wiring-signals.svg) (Quelle: `wiring-signals.yml`)
 
-Neu rendern: `.venv/bin/wireviz docs/wiring-power.yml docs/wiring-signals.yml`
-
-## Ziel
+### Ziel der Option
 
 Ein 5-V-Netzteil versorgt getrennt abgesichert (a) das ESP32-Board und (b) zwei warmweisse
 5-V-COB-Streifen (oben und unten im Holzrahmen versenkt, je ca. 17 cm), die das E-Paper von
 vorne beleuchten. Gedimmt per PWM, gesteuert über einen Umgebungslichtsensor. Dazu ein
 CO₂-/Temperatur-/Feuchtesensor. Kein Löten. Firmware-Updates später per WLAN (OTA).
 
-## Bauteile
+### Bauteile
 
 | Ref | Teil | Daten / Bemerkung |
 |---|---|---|
@@ -41,7 +104,7 @@ CO₂-/Temperatur-/Feuchtesensor. Kein Löten. Firmware-Updates später per WLAN
 **Strombudget (5 V):** ESP32-Board 50–150 mA (Spitzen bis ~0.4 A), LED 0.55 A → ~1.1 A
 von 3 A. Einschaltstrom von C1/C2 unkritisch (Netzteil fährt in 30 ms hoch → ~0.17 A).
 
-## Pin-Belegung U1 (gezählt vom Ende gegenüber dem USB-Stecker)
+### Pin-Belegung U1 (gezählt vom Ende gegenüber dem USB-Stecker)
 
 | Stift | Funktion | Verbunden mit |
 |---|---|---|
@@ -57,9 +120,9 @@ von 3 A. Einschaltstrom von C1/C2 unkritisch (Netzteil fährt in 30 ms hoch → 
 **Nie anschliessen:** EN (oben 2), SD0–SD3, CMD, CLK (interner Flash), P12 (Strapping-Pin für
 die Flash-Spannung). Display über FPC: GPIO 13, 14, 15, 25, 26, 27.
 
-## Erkenntnisse aus der Prüfung
+### Erkenntnisse aus der Prüfung
 
-### Korrigiert
+#### Korrigiert
 - **Q1 ist ein High-Side-Schalter** mit nur drei Leistungsklemmen (VIN, GND, VOUT). Streifen
   zwischen VOUT und GND; Rückleiter direkt auf die GND-Schiene. VCC am Signalstecker ist auf dem
   Modul nicht angeschlossen und bleibt frei; Signal-GND ist nötig (Optokoppler-LED, ~5 mA).
@@ -68,7 +131,7 @@ die Flash-Spannung). Display über FPC: GPIO 13, 14, 15, 25, 26, 27.
 - **C2 zusätzlich** am ESP-Zweig (dämpft Spannungsspitzen beim Anstecken, puffert WLAN-Spitzen).
 - **22–24-AWG-Kabel** statt halbierter 28-AWG-Jumper zum Board; Lüsterklemme entfällt.
 
-### USB und Netzteil
+#### USB und Netzteil
 U1 hat eine Schottky-Diode zwischen USB-VBUS und dem 5V-Pin.
 - **Netzteil eingesteckt + USB am Laptop: unkritisch** (Diode sperrt).
 - **Nur USB, Netzteil ausgesteckt: vermeiden.** Dann speist der Laptop über die Diode die ganze
@@ -76,7 +139,7 @@ U1 hat eine Schottky-Diode zwischen USB-VBUS und dem 5V-Pin.
   oder das 5V-Kabel am Board abziehen. Normalfall später: Updates per WLAN (OTA).
 - Vor dem Verlassen darauf: Diode mit Multimeter (Diodentest) zwischen USB-VBUS und 5V-Pin prüfen.
 
-### 3.3-V-Regler: noch zu klären
+#### 3.3-V-Regler: noch zu klären
 Der offizielle Schaltplan zeigt einen RT9193 (300 mA, Strombegrenzung ~0.4 A). Auf diesem Board
 sitzt aber ein anderer Regler (SOT-223-Gehäuse neben der 5V-Stiftleiste), Beschriftung unbekannt.
 - Ist es ein Regler der **1117-Klasse (~1 A)**: alles wie geplant (Sensoren am 3V3-Pin).
@@ -85,13 +148,13 @@ sitzt aber ein anderer Regler (SOT-223-Gehäuse neben der 5V-Stiftleiste), Besch
 - **Nie** die STEMMA-QT-Kette mit 5 V versorgen: Die Pull-ups des VEML7700 hängen an V+, die
   I²C-Leitungen lägen dann bei 5 V (ESP32 verträgt max. 3.6 V).
 
-### Dimmen
+#### Dimmen
 Q1 schaltet langsam (Ein 20 µs / Aus 50 µs, Gate über 33 kΩ). Bei 500 Hz sind sehr tiefe
 Helligkeiten (< 2–5 %) grob, und 500 Hz kann auf Handykameras flimmern. Für die Displaybeleuchtung
 reicht das in der Regel. Falls nicht: Ein Low-Side-N-MOSFET-Modul ohne Optokoppler (Logikpegel,
 ≥ 20 kHz) erlaubt flimmerfreies, feines Dimmen.
 
-### Sensoren
+#### Sensoren
 - **VEML7700** darf das eigene LED-Licht nicht sehen (sonst Regelschleife): zum Raum gerichtet,
   hinter kleinem Fenster mit schwarzem Tubus, weg von Streifen und Displayfläche. In der Software:
   starke Glättung, Hysterese, langsame Helligkeitsänderung; Anteil des Streifens ggf. einkalibrieren.
@@ -102,7 +165,7 @@ reicht das in der Regel. Falls nicht: Ein Low-Side-N-MOSFET-Modul ohne Optokoppl
   bzw. SJ1 (VEML7700) durchtrennen (nur schneiden, kein Löten).
 - I²C: Pull-ups zusammen ~3.2 kΩ an 3.3 V, Adressen 0x62/0x10 ohne Konflikt, Takt 100 kHz.
 
-### Sicherheit und Montage
+#### Sicherheit und Montage
 - Im Gehäuse nur Schutzkleinspannung (5 V), das Netzteil bleibt aussen. Kein Brandrisiko bei
   diesen Leistungen; die echten Risiken sind mechanisch.
 - **Kurzschlussgefahr durch die langen Stifte unter U1** (Board ohne Befestigungslöcher): Board in
@@ -119,7 +182,7 @@ reicht das in der Regel. Falls nicht: Ein Low-Side-N-MOSFET-Modul ohne Optokoppl
 - Rückwand verschrauben; USB-Buchse und BOOT-Taste von U1 erreichbar lassen (Notfall-Flashen).
 - Flachbandkabel zum Display: kein Knick, Verriegelung zu, mit Kapton entlasten.
 
-## Prüfliste vor dem Schliessen
+### Prüfliste vor dem Schliessen
 1. Polarität an X1/X2 messen (ohne Last).
 2. Diode USB-VBUS ↔ 5V-Pin prüfen.
 3. LED 30 min bei 100 %: Temperatur von Streifen und Schneidklemmen.

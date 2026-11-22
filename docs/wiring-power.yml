@@ -1,9 +1,9 @@
-# Blatt 1: Stromversorgung und Displaybeleuchtung
+# OPTION (nicht verbaut) – Blatt 1: Stromversorgung und Displaybeleuchtung
 # Rendern: .venv/bin/wireviz docs/wiring-power.yml
 # Begruendungen: docs/hardware.md
 
 metadata:
-  title: E-Ink-Dashboard – Blatt 1 Stromversorgung
+  title: E-Ink-Dashboard – Option Beleuchtung (nicht verbaut), Blatt 1 Stromversorgung
 
 options:
   fontname: DejaVu Sans

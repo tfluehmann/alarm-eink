@@ -22,6 +22,10 @@ Zeigt auf einem 880×528 E-Ink-Display (schwarz/weiss/rot):
   kompatibel zu Good Display GDEH075Z90 → GxEPD2-Treiber `GxEPD2_750c_Z90`)
 - Waveshare e-Paper ESP32 Driver Board (Pins sind im Code fest eingestellt)
 - USB-Netzteil
+- geplant: CO₂-/Temperatur-/Feuchtesensor Adafruit SCD-41 (I²C an GPIO 21/22)
+
+Details, Verdrahtungspläne und eine geprüfte, optionale Displaybeleuchtung:
+[docs/hardware.md](docs/hardware.md).
 
 Auf dem Treiberboard gibt es einen Schalter **A/B** ("Display Config"). Bleibt das
 Display leer, stell ihn auf die andere Position und starte das Board neu (Reset-Taste).
