@@ -21,7 +21,7 @@ Verdrahtungspläne werden mit [WireViz](https://github.com/wireviz/WireViz) aus 
 | W10 | Gravity-4P-Kabel (liegt dem Sensor bei) | Gravity-Stecker (JST PH 2.0 mm) → 4 einzelne Dupont-Buchsen, kein Löten |
 | PS0 | USB-Ladegerät 5 V, mind. 1 A, mit kurzem, gutem Kabel | dünne/lange Kabel verursachten Brownout-Resets |
 
-**Bezugsquelle:** Digitec/Galaxus (DFRobot SEN0536, Kabel im Lieferumfang).
+**Bezugsquelle:** [Digitec – DFRobot Gravity I2C SCD41 (Art. 46268373)](https://www.digitec.ch/en/s1/product/dfrobot-gravity-i2c-scd41-infrarot-co2-sensor-single-board-computer-kits-46268373) (Kabel im Lieferumfang).
 **Gleichwertige Alternative:** Adafruit SCD-41 (5190) mit Kabel Adafruit 4397 bzw. SparkFun
 CAB-14988 (STEMMA QT → Dupont-Buchsen); dann gilt die Qwiic-Belegung (schwarz GND, rot 3V3,
 blau SDA, gelb SCL). Gleicher Sensorchip, die Software ist identisch.
