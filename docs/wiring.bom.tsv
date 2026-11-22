@@ -1,7 +1,7 @@
 Id	Description	Qty	Unit	Designators
-1	Cable, Adafruit 4397 – STEMMA QT → Dupont-Buchsen, 150 mm, 4 wires	0	m	W10
+1	Cable, Gravity-4P-Kabel (liegt dem Sensor bei) → 4 Dupont-Buchsen, 4 wires	0	m	W10
 2	Cable, USB-Kabel → Micro-USB, 2 wires	0	m	W0
-3	Connector, Adafruit SCD-41 (5190), STEMMA QT, 4 pins	1		U2
+3	Connector, DFRobot Gravity I2C SCD41 (SEN0536), Gravity-Stecker JST PH 2.0 mm, 4-polig, 4 pins	1		U2
 4	Connector, E-Paper HINK-E075A07-A0, 7.5", 880 × 528, 24-Pin-FPC (Flachbandkabel), 1 pins	1		DSP
 5	Connector, USB-Ladegeraet 5 V, mind. 1 A, USB-A oder USB-C (mit passendem Kabel), 2 pins	1		PS0
 6	Connector, Waveshare e-Paper ESP32 Driver Board, FPC-Buchse Display, 1 pins	1		U1FPC

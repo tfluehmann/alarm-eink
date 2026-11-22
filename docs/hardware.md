@@ -17,22 +17,28 @@ Verdrahtungspläne werden mit [WireViz](https://github.com/wireviz/WireViz) aus 
 |---|---|---|
 | U1 | Waveshare e-Paper ESP32 Driver Board (ESP32-WROOM-32, CP2102, AMS1117-3.3, Micro-USB) | Strom und Flashen über Micro-USB; zweite, frei nutzbare LED „LED“ auf der Oberseite |
 | DSP | E-Paper HINK-E075A07-A0, 7.5", 880 × 528, schwarz/weiss/rot | über 24-Pin-Flachbandkabel an U1 |
-| U2 | Adafruit SCD-41 (5190) | CO₂ / Temperatur / Feuchte, I²C 0x62 |
-| W10 | Adafruit 4397 (oder SparkFun CAB-14988) | STEMMA QT → 4 × Dupont-Buchse, kein Löten |
+| U2 | DFRobot Gravity I2C SCD41 Infrared CO2 Sensor (SEN0536) | Sensirion SCD41: CO₂ / Temperatur / Feuchte, I²C 0x62, 3.3–5 V, 32 × 27 mm, 4 Befestigungslöcher |
+| W10 | Gravity-4P-Kabel (liegt dem Sensor bei) | Gravity-Stecker (JST PH 2.0 mm) → 4 einzelne Dupont-Buchsen, kein Löten |
 | PS0 | USB-Ladegerät 5 V, mind. 1 A, mit kurzem, gutem Kabel | dünne/lange Kabel verursachten Brownout-Resets |
 
-**Bezugsquellen (Stand 22.11.2026):** Digi-Key Schweiz hat Sensor und Kabel an Lager
-(CHF 45.56 + CHF 23 Versand, Versand gratis ab CHF 70). Günstiger ist BerryBase.ch
-(Sensor CHF 45.65, Kabel CAB-14988 CHF 1.80, Versand CHF 9.50), sobald das Kabel wieder lieferbar ist.
+**Bezugsquelle:** Digitec/Galaxus (DFRobot SEN0536, Kabel im Lieferumfang).
+**Gleichwertige Alternative:** Adafruit SCD-41 (5190) mit Kabel Adafruit 4397 bzw. SparkFun
+CAB-14988 (STEMMA QT → Dupont-Buchsen); dann gilt die Qwiic-Belegung (schwarz GND, rot 3V3,
+blau SDA, gelb SCL). Gleicher Sensorchip, die Software ist identisch.
 
 ### Anschluss
 
-| SCD-41 (Kabel W10) | Board U1 (gezählt vom Ende gegenüber USB) |
+| SCD41 (Beschriftung auf der Sensorplatine) | Board U1 (gezählt vom Ende gegenüber USB) |
 |---|---|
-| schwarz – GND | untere Leiste, Stift 1 (GND) |
-| rot – V+ | obere Leiste, Stift 1 (3V3) |
-| blau – SDA | untere Leiste, Stift 6 (GPIO 21) |
-| gelb – SCL | untere Leiste, Stift 3 (GPIO 22) |
+| VCC | obere Leiste, Stift 1 (**3V3**, nicht 5V) |
+| GND | untere Leiste, Stift 1 (GND) |
+| SCL | untere Leiste, Stift 3 (GPIO 22) |
+| SDA | untere Leiste, Stift 6 (GPIO 21) |
+
+Jede Ader vom Gravity-Stecker aus verfolgen und **nach der Beschriftung auf der Platine**
+anschliessen (SDA, SCL, GND, VCC von oben nach unten), nicht nach der Aderfarbe: Die Farben des
+DFRobot-Kabels sind nicht dokumentiert. Den Sensor mit 3.3 V versorgen; den I²C-Pegel gibt DFRobot
+nicht an, an 3.3 V ist er für den ESP32 in jedem Fall sicher.
 
 **Nie anschliessen:** EN (oben 2), SD0–SD3, CMD, CLK (interner Flash), P12 (Strapping-Pin für
 die Flash-Spannung). Vom Display belegt: GPIO 13, 14, 15, 25, 26, 27.
@@ -48,8 +54,8 @@ Foto vom 22.11.2026 abgelesen), nicht der RT9193 aus dem offiziellen Schaltplan.
   mindestens **~4.8 V** ankommen. Ein dünnes oder langes USB-Kabel unterschreitet das bei
   WLAN-Spitzen — das war die Ursache der Brownout-Resets bei der ersten Inbetriebnahme.
   → Kurzes, gutes Kabel und ein ordentliches Ladegerät verwenden.
-- **Nie** den Sensor an 5 V hängen, wenn weitere STEMMA-QT-Module mit Pull-ups an V+ in der
-  Kette sind (I²C-Leitungen lägen dann bei 5 V, der ESP32 verträgt max. 3.6 V).
+- Den Sensor **nicht an 5 V** hängen: Liegen die I²C-Pull-ups an der Versorgung, hätten SDA/SCL
+  5 V (der ESP32 verträgt max. 3.6 V).
 
 ### Gehäuse und Montage
 - **Kurzschlussgefahr durch die langen Stifte unter U1** (das Board hat keine Befestigungslöcher):
@@ -60,7 +66,8 @@ Foto vom 22.11.2026 abgelesen), nicht der RT9193 aus dem offiziellen Schaltplan.
   wenn möglich durch eine Holzwand getrennt (das Board erwärmt sich durch WLAN). Temperatur-Offset
   nach ~1 h Betrieb gegen ein Referenzthermometer kalibrieren. Die automatische Kalibrierung
   braucht etwa wöchentlich frische Luft (Lüften genügt).
-- Grüne Power-LED auf dem SCD-41 bei Bedarf abkleben oder Brücke SJ3 durchtrennen (nur schneiden).
+- Sensor über seine **vier Befestigungslöcher** (ca. M3) mit kleinen Holzschrauben und etwas
+  Abstand (Unterlegscheiben/Abstandshalter) befestigen, damit Luft auch von unten an den Sensor kommt.
 - USB-Kabel am Gehäuseeingang zugentlasten. Micro-USB-Buchse und BOOT-Taste erreichbar lassen
   (Rückwand verschrauben), damit im Notfall per USB geflasht werden kann.
 - Flachbandkabel zum Display: kein Knick, Verriegelung zu, mit Kapton entlasten.
@@ -70,6 +77,11 @@ Foto vom 22.11.2026 abgelesen), nicht der RT9193 aus dem offiziellen Schaltplan.
 Geprüfter Entwurf für eine spätere Erweiterung (Review durch drei unabhängige Prüfungen:
 Stromversorgung, Signale/Schnittstellen, Sicherheit/Montage). Wird die Beleuchtung verbaut,
 ersetzt sie die USB-Versorgung des Grundausbaus durch ein separates 5-V-Netzteil.
+
+Der Entwurf geht vom Adafruit SCD-41 mit zwei STEMMA-QT-Anschlüssen aus (Lichtsensor wird
+durchgeschleift). Der verbaute DFRobot-Sensor hat nur **einen** Anschluss: Der VEML7700 bräuchte
+dann eine eigene Verbindung zu 3V3/GND/SDA/SCL (I²C-Leitungen parallel; z. B. Qwiic-Kabel 4397
+an freie Stifte bzw. kleine Verteilerplatine). Adressen kollidieren nicht (0x62 / 0x10).
 
 **Verdrahtungspläne:**
 - [Blatt 1 – Stromversorgung und Beleuchtung](wiring-power.svg) (Quelle: `wiring-power.yml`)

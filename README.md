@@ -22,7 +22,7 @@ Zeigt auf einem 880×528 E-Ink-Display (schwarz/weiss/rot):
   kompatibel zu Good Display GDEH075Z90 → GxEPD2-Treiber `GxEPD2_750c_Z90`)
 - Waveshare e-Paper ESP32 Driver Board (Pins sind im Code fest eingestellt)
 - USB-Netzteil
-- geplant: CO₂-/Temperatur-/Feuchtesensor Adafruit SCD-41 (I²C an GPIO 21/22)
+- geplant: CO₂-/Temperatur-/Feuchtesensor SCD41 (DFRobot SEN0536, I²C an GPIO 21/22)
 
 Details, Verdrahtungspläne und eine geprüfte, optionale Displaybeleuchtung:
 [docs/hardware.md](docs/hardware.md).

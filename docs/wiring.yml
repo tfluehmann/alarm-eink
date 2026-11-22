@@ -1,4 +1,4 @@
-# Grundausbau (verbaut): ESP32-Board ueber USB, CO2-Sensor SCD-41
+# Grundausbau (verbaut): ESP32-Board ueber USB, CO2-Sensor DFRobot SCD41 (SEN0536)
 # Rendern: .venv/bin/wireviz docs/wiring.yml
 # Beschreibung: docs/hardware.md
 
@@ -36,10 +36,10 @@ connectors:
     subtype: FPC-Buchse Display
     pinlabels: [FPC]
   U2:
-    type: Adafruit SCD-41 (5190)
-    subtype: STEMMA QT
-    notes: CO2 / Temperatur / Feuchte, I2C 0x62. Belueftete Ecke, mehrere cm weg vom Board
-    pinlabels: [GND, V+ (3.3 V), SDA, SCL]
+    type: DFRobot Gravity I2C SCD41 (SEN0536)
+    subtype: Gravity-Stecker JST PH 2.0 mm, 4-polig
+    notes: CO2 / Temperatur / Feuchte, I2C 0x62. Mit 3.3 V versorgen. Belueftete Ecke, mehrere cm weg vom Board, an 4 Loechern befestigen
+    pinlabels: [VCC, GND, SCL, SDA]
 
 cables:
   W0:
@@ -50,9 +50,9 @@ cables:
     type: FPC-Flachbandkabel (Display)
     colors: [GY]
   W10:
-    type: Adafruit 4397 – STEMMA QT → Dupont-Buchsen, 150 mm
-    notes: Alternative - SparkFun CAB-14988 (gleiche Belegung)
-    colors: [BK, RD, BU, YE]
+    type: Gravity-4P-Kabel (liegt dem Sensor bei) → 4 Dupont-Buchsen
+    notes: Aderfarben nicht dokumentiert - nach Beschriftung auf der Sensorplatine anschliessen
+    wirecount: 4
 
 connections:
   - - PS0: [1, 2]
@@ -61,6 +61,6 @@ connections:
   - - U1FPC: [1]
     - WD: [1]
     - DSP: [1]
-  - - U1: [U1, O1, U6, U3]
+  - - U1: [O1, U1, U3, U6]
     - W10: [1, 2, 3, 4]
     - U2: [1, 2, 3, 4]
