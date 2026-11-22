@@ -1,0 +1,60 @@
+# Blatt 2: Signale und Sensoren (alles 3.3 V)
+# Rendern: .venv/bin/wireviz docs/wiring-signals.yml
+# Begruendungen: docs/hardware.md
+
+metadata:
+  title: E-Ink-Dashboard – Blatt 2 Signale und Sensoren
+
+options:
+  fontname: DejaVu Sans
+  bgcolor: WH
+
+connectors:
+  U1:
+    type: Waveshare e-Paper ESP32 Driver Board
+    subtype: Stiftleisten, gezaehlt vom Ende gegenueber USB (O = oben, U = unten)
+    notes: Nie anschliessen - EN, SD0-SD3, CMD, CLK, P12 (Strapping). Display ueber FPC (GPIO 13/14/15/25/26/27). Strom siehe Blatt 1
+    pins: [O1, O7, U1, U3, U6, U7]
+    pinlabels: [3V3, GPIO32 (PWM), GND, GPIO22 SCL, GPIO21 SDA, GND]
+  Q1:
+    type: DFRobot DFR0457 – Signal
+    subtype: Gravity JST PH 3-Pin, Optokoppler
+    notes: VCC ist auf dem Modul nicht angeschlossen - frei lassen
+    pinlabels: [Signal, VCC, GND]
+  U2A:
+    type: Adafruit SCD-41 (5190)
+    subtype: STEMMA QT 1
+    notes: CO2 / Temperatur / Feuchte, I2C 0x62. Eigene belueftete Kammer, weg von Waerme
+    pinlabels: [GND, V+ (3.3 V), SDA, SCL]
+  U2B:
+    type: Adafruit SCD-41 (5190)
+    subtype: STEMMA QT 2 (durchgeschleift)
+    pinlabels: [GND, V+ (3.3 V), SDA, SCL]
+  U3:
+    type: Adafruit VEML7700 (4162)
+    subtype: STEMMA QT
+    notes: Umgebungslicht, I2C 0x10. Zum Raum gerichtet, gegen LED-Licht abgeschirmt
+    pinlabels: [GND, V+ (3.3 V), SDA, SCL]
+
+cables:
+  W9:
+    type: Adafruit 3894 – JST PH 3-Pin → Dupont-Buchsen
+    notes: Signal/GND vorher mit Multimeter pruefen (Diodentest ~1.1 V)
+    colors: [WH, RD, BK]
+  W10:
+    type: Adafruit 4397 – STEMMA QT → Dupont-Buchsen, 150 mm
+    colors: [BK, RD, BU, YE]
+  W11:
+    type: Adafruit 4210 – STEMMA QT ↔ STEMMA QT, 100 mm
+    colors: [BK, RD, BU, YE]
+
+connections:
+  - - U1: [O7, U7]
+    - W9: [1, 3]
+    - Q1: [1, 3]
+  - - U1: [U1, O1, U6, U3]
+    - W10: [1, 2, 3, 4]
+    - U2A: [1, 2, 3, 4]
+  - - U2B: [1, 2, 3, 4]
+    - W11: [1, 2, 3, 4]
+    - U3: [1, 2, 3, 4]

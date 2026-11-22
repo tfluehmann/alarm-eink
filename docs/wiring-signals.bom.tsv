@@ -1,0 +1,9 @@
+Id	Description	Qty	Unit	Designators
+1	Cable, Adafruit 3894 – JST PH 3-Pin → Dupont-Buchsen, 3 wires	0	m	W9
+2	Cable, Adafruit 4210 – STEMMA QT ↔ STEMMA QT, 100 mm, 4 wires	0	m	W11
+3	Cable, Adafruit 4397 – STEMMA QT → Dupont-Buchsen, 150 mm, 4 wires	0	m	W10
+4	Connector, Adafruit SCD-41 (5190), STEMMA QT 1, 4 pins	1		U2A
+5	Connector, Adafruit SCD-41 (5190), STEMMA QT 2 (durchgeschleift), 4 pins	1		U2B
+6	Connector, Adafruit VEML7700 (4162), STEMMA QT, 4 pins	1		U3
+7	Connector, DFRobot DFR0457 – Signal, Gravity JST PH 3-Pin, Optokoppler, 3 pins	1		Q1
+8	Connector, Waveshare e-Paper ESP32 Driver Board, Stiftleisten, gezaehlt vom Ende gegenueber USB (O = oben, U = unten), 6 pins	1		U1
