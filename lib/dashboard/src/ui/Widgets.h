@@ -93,7 +93,7 @@ class TransitWidget : public IWidget {
 };
 
 // Raumklima oben in der Mitte, beschriftet: "CO2" mit dem Wert in grossen Ziffern, "ppm"
-// und Bewertung daneben; darunter "Temp." und "Feuchte".
+// und Bewertung daneben; darunter "Temp." und "Luftf.".
 // Werte aelter als kMaxAgeSec gelten als veraltet und werden als "-" gezeigt.
 class IndoorWidget : public IWidget {
  public:

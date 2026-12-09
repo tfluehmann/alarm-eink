@@ -29,13 +29,13 @@ constexpr int kTransitLineHeight = 26;
 constexpr int kTransitRows = 2;
 
 // Mittlere Spalte (x 300..538, bis 10 px vor der Trennlinie): rote Bezeichnungen links,
-// Werte in einer gemeinsamen Spalte (breiteste Bezeichnung "Feuchte" = 72 px + Abstand)
+// Werte in einer gemeinsamen Spalte (breiteste Bezeichnung "Luftf." = 72 px + Abstand)
 constexpr int kMidX = 300;
 constexpr int kMidRight = 538;
 constexpr int kMidValueX = kMidX + 84;
 
 // Raumklima oben: "CO2", darunter der Wert in grossen Ziffern mit "ppm" und Bewertung
-// daneben; dann "Temp." und "Feuchte"
+// daneben; dann "Temp." und "Luftf."
 constexpr int kIndoorLabelBaseline = 30;
 constexpr int kIndoorCo2Baseline = 80;    // Logisoso 42 px -> Oberkante 38
 constexpr int kIndoorUnitBaseline = 56;   // "ppm" neben den Ziffern, oben

@@ -251,7 +251,7 @@ void TransitWidget::draw(ICanvas& c, const RenderContext& ctx) const {
 void IndoorWidget::draw(ICanvas& c, const RenderContext& ctx) const {
   c.drawText(kMidX, kIndoorLabelBaseline, "CO2", Font::HelvB14, Align::Left, Color::Accent);
   c.drawText(kMidX, kIndoorTempBaseline, "Temp.", Font::HelvB14, Align::Left, Color::Accent);
-  c.drawText(kMidX, kIndoorHumidityBaseline, "Feuchte", Font::HelvB14, Align::Left,
+  c.drawText(kMidX, kIndoorHumidityBaseline, "Luftf.", Font::HelvB14, Align::Left,
              Color::Accent);
 
   const bool fresh = data_.valid && ctx.now >= data_.measuredAt &&

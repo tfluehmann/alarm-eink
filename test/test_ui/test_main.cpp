@@ -150,7 +150,7 @@ void test_layout_left_and_middle_columns() {
   TEST_ASSERT_TRUE(kIndoorCo2Baseline + 4 < kIndoorTempBaseline - 13);
   TEST_ASSERT_TRUE(kIndoorTempBaseline + 4 < kIndoorHumidityBaseline - 13);
   TEST_ASSERT_TRUE(kIndoorHumidityBaseline + 4 < kOutdoorFirstBaseline - 14);
-  // breiteste Bezeichnung ("Feuchte" = 72 px) endet vor der Wertspalte
+  // breiteste Bezeichnung ("Luftf." = 72 px) endet vor der Wertspalte
   TEST_ASSERT_TRUE(kMidX + 72 + 8 <= kMidValueX);
   TEST_ASSERT_EQUAL(kMidValueX, kOutdoorValueX);
   TEST_ASSERT_TRUE(kOutdoorFirstBaseline + 2 * kOutdoorLineHeight + 4 < kForecastTop);
@@ -486,7 +486,7 @@ void test_full_dashboard_uses_red_only_for_headings_and_lines() {
   const std::set<std::string> headings = {"Bitcoin",   "S&P 500",   "Gold (Unze)", "Heute",
                                           "Morgen",    "Mo 23.11.", "Di 24.11.",   "Mi 25.11.",
                                           "Sonne",     "UV",        "Pollen",      "34",
-                                          "CO2",       "Temp.",     "Feuchte"};
+                                          "CO2",       "Temp.",     "Luftf."};
   for (const auto& op : f.canvas.ops) {
     if (op.color != Color::Accent) continue;
     if (op.kind == Op::Text) {
@@ -744,7 +744,7 @@ void test_indoor_shows_labelled_co2_temperature_and_humidity() {
   assertText(f.canvas, "gut", 332, 80, Font::HelvB14, Align::Left, Color::Black);
   assertText(f.canvas, "Temp.", 300, 108, Font::HelvB14, Align::Left, Color::Accent);
   assertText(f.canvas, "21.3 °C", 384, 108, Font::HelvB18, Align::Left, Color::Black);
-  assertText(f.canvas, "Feuchte", 300, 134, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "Luftf.", 300, 134, Font::HelvB14, Align::Left, Color::Accent);
   assertText(f.canvas, "45 %", 384, 134, Font::HelvB18, Align::Left, Color::Black);
   TEST_ASSERT_EQUAL(8, (int)f.canvas.texts().size());
 }
@@ -775,7 +775,7 @@ void test_indoor_without_or_with_stale_data_shows_placeholder() {
   IndoorWidget(none).draw(f.canvas, f.ctx);
   assertText(f.canvas, "CO2", 300, 30, Font::HelvB14, Align::Left, Color::Accent);
   assertText(f.canvas, "Temp.", 300, 108, Font::HelvB14, Align::Left, Color::Accent);
-  assertText(f.canvas, "Feuchte", 300, 134, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "Luftf.", 300, 134, Font::HelvB14, Align::Left, Color::Accent);
   int dashes = 0;
   for (const Op* op : f.canvas.texts())
     if (op->text == "-") dashes++;
