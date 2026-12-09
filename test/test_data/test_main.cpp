@@ -724,6 +724,16 @@ void test_stationboard_caps_at_max_departures() {
                     (long)t.departures[kMaxDepartures - 1].scheduled);
 }
 
+void test_stationboard_long_destination_is_cut_on_utf8_boundary() {
+  std::string to(46, 'A');
+  to += "\xC3\xBC";  // "ü" belegt Byte 46/47 -> passt nicht mehr in 47 Zeichen + NUL
+  const std::string json = R"({"stationboard":[{"stop":{"departureTimestamp":1795289760},)"
+                           R"("category":"B","number":"34","to":")" + to + R"("}]})";
+  TransitData t;
+  TEST_ASSERT_TRUE(parseStationboard(parse(json).as<JsonVariantConst>(), t));
+  TEST_ASSERT_EQUAL_STRING(std::string(46, 'A').c_str(), t.departures[0].destination);
+}
+
 void test_stationboard_empty_is_valid_error_is_rejected() {
   TransitData t;
   TEST_ASSERT_TRUE(parseStationboard(parse(stationboard()).as<JsonVariantConst>(), t));
@@ -1062,6 +1072,7 @@ int main() {
   RUN_TEST(test_stationboard_via_keeps_trips_passing_through);
   RUN_TEST(test_stationboard_via_matches_destination_without_passlist);
   RUN_TEST(test_stationboard_filter_with_passlist_keeps_only_station_names);
+  RUN_TEST(test_stationboard_long_destination_is_cut_on_utf8_boundary);
   RUN_TEST(test_transit_provider_with_via_requests_passlist);
   RUN_TEST(test_scd41_begin_stops_configures_and_starts);
   RUN_TEST(test_scd41_begin_without_sensor_fails_and_logs);

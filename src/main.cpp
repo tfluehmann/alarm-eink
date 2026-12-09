@@ -67,6 +67,8 @@ static StatusWidget statusWidget(network, fetcher);
 static Screen screen;
 
 // ---------- Ablauf (Zeichnen + Abrufen) ----------
+static_assert(DISPLAY_INTERVAL_MIN >= 1 && DISPLAY_INTERVAL_MIN <= 30,
+              "DISPLAY_INTERVAL_MIN muss 1..30 sein");
 static Dashboard dashboard(systemClock, network, allSources, panel, screen, sleeper,
                            DISPLAY_INTERVAL_MIN);
 
@@ -79,25 +81,28 @@ void setup() {
   i2c.begin();
   indoor.begin();
 
-  fetcher.add(weather);
-  fetcher.add(bitcoin);
-  fetcher.add(sp500);
-  fetcher.add(gold);
-  fetcher.add(pollen);
-  fetcher.add(transit);
-  allSources.add(indoor);
-  allSources.add(fetcher);
+  // Die Register haben feste Kapazitaeten; ein Ueberlauf wuerde sonst still etwas weglassen.
+  bool registered = true;
+  registered &= fetcher.add(weather);
+  registered &= fetcher.add(bitcoin);
+  registered &= fetcher.add(sp500);
+  registered &= fetcher.add(gold);
+  registered &= fetcher.add(pollen);
+  registered &= fetcher.add(transit);
+  registered &= allSources.add(indoor);
+  registered &= allSources.add(fetcher);
 
-  screen.add(clockWidget);
-  screen.add(outdoorWidget);
-  screen.add(divider);
-  screen.add(bitcoinWidget);
-  screen.add(sp500Widget);
-  screen.add(goldWidget);
-  screen.add(transitWidget);
-  screen.add(indoorWidget);
-  screen.add(forecastWidget);
-  screen.add(statusWidget);
+  registered &= screen.add(clockWidget);
+  registered &= screen.add(outdoorWidget);
+  registered &= screen.add(divider);
+  registered &= screen.add(bitcoinWidget);
+  registered &= screen.add(sp500Widget);
+  registered &= screen.add(goldWidget);
+  registered &= screen.add(transitWidget);
+  registered &= screen.add(indoorWidget);
+  registered &= screen.add(forecastWidget);
+  registered &= screen.add(statusWidget);
+  if (!registered) logger.logf("Warnung: Quelle oder Widget nicht registriert (Kapazitaet)\n");
 
   configTzTime(TZ_INFO, NTP_SERVER1, NTP_SERVER2);
   dashboard.start();

@@ -43,10 +43,10 @@ Font fittingFont(ICanvas& c, const char* text, int maxWidth) {
 std::string truncateToWidth(ICanvas& c, std::string text, int maxWidth) {
   if (c.textWidth(text.c_str(), Font::HelvR12) <= maxWidth) return text;
   while (!text.empty()) {
-    do {
+    // Genau ein Zeichen entfernen: erst Folgebytes (10xxxxxx), dann das Start-/ASCII-Byte.
+    while (!text.empty() && (static_cast<unsigned char>(text.back()) & 0xC0) == 0x80)
       text.pop_back();
-    } while (!text.empty() && (static_cast<unsigned char>(text.back()) & 0xC0) == 0x80);
-    if (!text.empty() && static_cast<unsigned char>(text.back()) >= 0xC0) text.pop_back();
+    if (!text.empty()) text.pop_back();
     const std::string candidate = text + "..";
     if (c.textWidth(candidate.c_str(), Font::HelvR12) <= maxWidth) return candidate;
   }
@@ -176,7 +176,9 @@ void OutdoorWidget::draw(ICanvas& c, const RenderContext& ctx) const {
     snprintf(sun, sizeof sun, "%s", kMissingValue);
   }
   if (today && std::isfinite(today->uvMax)) {
-    snprintf(uv, sizeof uv, "%.0f %s", today->uvMax, uvCategory(today->uvMax));
+    // Gleiche Rundung (half-up) fuer Zahl und Bewertung; printf rundet .5 zur geraden Zahl.
+    const float uvRounded = std::round(today->uvMax);
+    snprintf(uv, sizeof uv, "%.0f %s", uvRounded, uvCategory(uvRounded));
   } else {
     snprintf(uv, sizeof uv, "%s", kMissingValue);
   }

@@ -336,6 +336,15 @@ void test_redraw_interval_other_than_five() {
   TEST_ASSERT_TRUE(guard.shouldRedraw(2, true));
 }
 
+void test_redraw_interval_is_clamped_to_30() {
+  RedrawPolicy p(60);  // wuerde sonst nach dem ersten Zeichnen nie mehr faellig
+  p.markDrawn(0, true);
+  TEST_ASSERT_FALSE(p.shouldRedraw(15, true));
+  TEST_ASSERT_TRUE(p.shouldRedraw(30, true));
+  p.markDrawn(30, true);
+  TEST_ASSERT_TRUE(p.shouldRedraw(0, true));
+}
+
 // ====================================================================== Yahoo-Schlusskurs
 
 static const DailyClose kWeek[] = {
@@ -428,7 +437,7 @@ void test_interval_elapsed_ignores_retry_wait() {
 void test_uv_category_uses_rounded_who_scale() {
   ASSERT_STR("niedrig", uvCategory(0.0f));
   ASSERT_STR("niedrig", uvCategory(2.49f));
-  ASSERT_STR("mässig", uvCategory(2.5f));  // wird als "3" angezeigt
+  ASSERT_STR("mässig", uvCategory(2.5f));  // gerundet 3 (half-up)
   ASSERT_STR("mässig", uvCategory(5.4f));
   ASSERT_STR("hoch", uvCategory(6.0f));
   ASSERT_STR("hoch", uvCategory(7.4f));
@@ -657,6 +666,7 @@ int main() {
   RUN_TEST(test_redraw_at_full_hour_wraparound);
   RUN_TEST(test_redraw_immediately_when_time_becomes_valid);
   RUN_TEST(test_redraw_interval_other_than_five);
+  RUN_TEST(test_redraw_interval_is_clamped_to_30);
   RUN_TEST(test_yahoo_during_trading_uses_previous_day);
   RUN_TEST(test_yahoo_at_exact_open_counts_as_trading);
   RUN_TEST(test_yahoo_after_close_uses_today);

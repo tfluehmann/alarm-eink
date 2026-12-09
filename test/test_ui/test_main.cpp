@@ -669,6 +669,33 @@ void test_transit_uses_render_time_not_wall_clock() {
   TEST_ASSERT_NOT_NULL(f.canvas.findText("19:10"));
 }
 
+void test_outdoor_uv_number_matches_category_rounding() {
+  Fixture f;
+  WeatherData w = sampleWeather();
+  w.days[1].uvMax = 2.5f;  // printf("%.0f") ergaebe "2" (Ties-to-even), Kategorie rundet auf 3
+  OutdoorWidget(w, pollenWith(PollenType::Birch, 0.0f)).draw(f.canvas, f.ctx);
+  assertText(f.canvas, "3 mässig", 384, 190, Font::HelvR14, Align::Left, Color::Black);
+}
+
+void test_transit_truncation_removes_one_char_after_multibyte() {
+  Fixture f;
+  TransitData t;
+  t.valid = true;
+  Departure& d = t.departures[t.count++];
+  strcpy(d.category, "S");
+  strcpy(d.line, "7");
+  strcpy(d.destination, "ABCDEFGHIJKL\xC3\xBC" "XYZ");  // 17 Bytes
+  d.scheduled = kNow + 600;
+  fake::Canvas narrow;
+  narrow.charWidth = 10;  // max. 16 Bytes inkl. ".."
+  TransitWidget(t, "", 0).draw(narrow, f.ctx);
+  const Op* dest = nullptr;
+  for (const Op* op : narrow.texts())
+    if (op->x == layout::kTransitDestX) dest = op;
+  TEST_ASSERT_NOT_NULL(dest);
+  TEST_ASSERT_EQUAL_STRING("ABCDEFGHIJKL\xC3\xBC..", dest->text.c_str());
+}
+
 void test_transit_truncates_long_destination_utf8_safe() {
   Fixture f;
   TransitData t;
@@ -853,6 +880,8 @@ int main() {
   RUN_TEST(test_transit_time_never_passes_divider);
   RUN_TEST(test_transit_uses_render_time_not_wall_clock);
   RUN_TEST(test_transit_truncates_long_destination_utf8_safe);
+  RUN_TEST(test_transit_truncation_removes_one_char_after_multibyte);
+  RUN_TEST(test_outdoor_uv_number_matches_category_rounding);
   RUN_TEST(test_transit_without_data_or_departures);
   RUN_TEST(test_indoor_shows_labelled_co2_temperature_and_humidity);
   RUN_TEST(test_indoor_four_digit_co2_moves_unit_right);

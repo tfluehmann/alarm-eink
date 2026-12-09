@@ -12,7 +12,7 @@ Zeigt auf einem 880×528 E-Ink-Display (schwarz/weiss/rot):
   ([Open-Meteo Air Quality](https://open-meteo.com/en/docs/air-quality-api), Erle, Birke,
   Gräser, Beifuss, Ambrosia)
 - Die nächsten 2 ÖV-Abfahrten ab Zollikofen, Geisshubel Richtung Unterzollikofen mit Verspätung,
-  unter Sonne/UV/Pollen (Linie, Ziel, direkt dahinter die Abfahrtszeit)
+  in der linken Spalte unter Uhr, Datum und aktuellem Wetter (Linie, Ziel, direkt dahinter die Abfahrtszeit)
   ([transport.opendata.ch](https://transport.opendata.ch), kein API-Key)
 - Raumklima oben in der Mitte, beschriftet: CO₂ in grossen Ziffern mit Bewertung
   (< 1000 ppm „gut“, bis 2000 „lüften“, sonst „schlecht“), Temperatur und Feuchte vom Sensor SCD41 (DFRobot SEN0536, I²C an GPIO 21/22).

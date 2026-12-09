@@ -26,7 +26,10 @@ bool isFetchDue(const FetchState& state, int intervalMin, time_t now);
 // intervalMin Minuten zur vollen Marke (z.B. :00, :05, :10).
 class RedrawPolicy {
  public:
-  explicit RedrawPolicy(int intervalMin) : intervalMin_(intervalMin > 0 ? intervalMin : 1) {}
+  // intervalMin wird auf 1..30 begrenzt: Bei >= 60 gaebe es nur die Minute :00, die dann nie
+  // wieder als "neu" erkannt wuerde.
+  explicit RedrawPolicy(int intervalMin)
+      : intervalMin_(intervalMin < 1 ? 1 : (intervalMin > 30 ? 30 : intervalMin)) {}
 
   bool shouldRedraw(int minute, bool timeValid) const;
   void markDrawn(int minute, bool timeValid);

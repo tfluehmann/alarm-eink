@@ -12,6 +12,15 @@ void copyString(char* dst, size_t len, const char* src) {
   if (len == 0) return;
   strncpy(dst, src ? src : "", len - 1);
   dst[len - 1] = '\0';
+  // Ein beim Kuerzen halbiertes UTF-8-Zeichen am Ende entfernen.
+  size_t n = strlen(dst);
+  size_t start = n;
+  while (start > 0 && (static_cast<unsigned char>(dst[start - 1]) & 0xC0) == 0x80) start--;
+  if (start > 0) {
+    const unsigned char lead = static_cast<unsigned char>(dst[start - 1]);
+    const size_t need = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
+    if (need > 1 && n - (start - 1) < need) dst[start - 1] = '\0';
+  }
 }
 
 // "2026-11-21T07:41" -> "07:41"; sonst leer
