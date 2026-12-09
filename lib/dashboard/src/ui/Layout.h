@@ -10,36 +10,42 @@ constexpr int kHeight = 528;
 // Senkrechte Trennlinie zwischen Uhr und Kursen
 constexpr int kDividerX = 548, kDividerY = 22, kDividerW = 2, kDividerH = 205;
 
-// Linke Spalte: Uhrzeit, darunter kurzes Datum (links) und OeV (rechts), dann aktuelles Wetter
-constexpr int kClockX = 24;
-constexpr int kClockBaseline = 122;
-constexpr int kDateX = 26;
-constexpr int kDateBaseline = 176;  // HelvB24, optisch mittig zwischen den zwei OeV-Zeilen
-constexpr int kCurrentWeatherBaseline = 220;
+// Linke Spalte (x 12..276): Uhrzeit oben links, darunter Datum, aktuelles Wetter, OeV
+constexpr int kClockX = 12;
+constexpr int kClockBaseline = 104;  // Ziffern 92 px hoch -> 12 px Rand oben
+constexpr int kDateX = 14;
+constexpr int kDateBaseline = 140;   // HelvB24
+constexpr int kCurrentWeatherBaseline = 168;  // HelvB18 (zu breit -> HelvB14, ohne Ort)
+constexpr int kLeftColumnRight = 276;  // Uhr "00:00" endet bei 12 + 264
+constexpr int kCurrentWeatherMaxWidth = kLeftColumnRight - kDateX;
 
-// Rechts neben der Uhr (endet bei x=288): Sonne, UV-Index, Pollen
-constexpr int kOutdoorLabelX = 312;
-constexpr int kOutdoorValueX = 380;
-constexpr int kOutdoorValueMaxWidth = 158;  // bis 10 px vor der Trennlinie
-constexpr int kOutdoorFirstBaseline = 50;
-constexpr int kOutdoorLineHeight = 34;
-
-// Unter Sonne/UV/Pollen: naechste OeV-Abfahrten. Linie unter den Bezeichnungen, Ziel
-// dahinter, Abfahrtszeit direkt nach dem Ziel; alles bis 10 px vor der Trennlinie.
-constexpr int kTransitX = kOutdoorLabelX;
+// Naechste OeV-Abfahrten unter dem Wetter: Linie, Ziel, direkt dahinter die Abfahrtszeit
+constexpr int kTransitX = kDateX;
 constexpr int kTransitDestX = kTransitX + 36;  // Platz fuer Linie "S12" (32 px)
-constexpr int kTransitRight = 538;
+constexpr int kTransitRight = kLeftColumnRight;
 constexpr int kTransitGap = 8;  // zwischen Ziel und Abfahrtszeit
-constexpr int kTransitFirstBaseline = 154;
+constexpr int kTransitFirstBaseline = 198;
 constexpr int kTransitLineHeight = 26;
 constexpr int kTransitRows = 2;
 
-// Unter den OeV-Zeilen im gleichen Raster: Raumsensor (CO2 + Bewertung, darunter T / Feuchte)
-constexpr int kIndoorFirstBaseline = kTransitFirstBaseline + kTransitRows * kTransitLineHeight;
-constexpr int kIndoorLineHeight = kTransitLineHeight;
+// Mittlere Spalte (x 300..538, bis 10 px vor der Trennlinie)
+constexpr int kMidX = 300;
+constexpr int kMidRight = 538;
 
-// Wetterzeile links darf nicht in die Spalte Sonne/UV/Pollen/OeV/Raum laufen
-constexpr int kCurrentWeatherMaxWidth = kOutdoorLabelX - 10 - kDateX;
+// Raumklima oben in der Mitte: "Raum", CO2 in grossen Ziffern mit "ppm" und Bewertung
+// daneben, darunter Temperatur und Feuchte
+constexpr int kIndoorLabelBaseline = 30;
+constexpr int kIndoorCo2Baseline = 80;    // Logisoso 42 px -> Oberkante 38
+constexpr int kIndoorUnitBaseline = 56;   // "ppm" neben den Ziffern, oben
+constexpr int kIndoorClimateBaseline = 110;
+constexpr int kIndoorGap = 8;             // zwischen Ziffern und "ppm"/Bewertung
+
+// Darunter Sonne, UV-Index, Pollen (Bezeichnung links, Wert rechts)
+constexpr int kOutdoorLabelX = kMidX;
+constexpr int kOutdoorValueX = kMidX + 68;
+constexpr int kOutdoorValueMaxWidth = kMidRight - kOutdoorValueX;
+constexpr int kOutdoorFirstBaseline = 152;
+constexpr int kOutdoorLineHeight = 28;
 
 // Rechte Spalte: Kurs-Bloecke (Inhalt 56 px: Titel links + Kurs rechts, darunter
 // Zusatzzeile), im Abstand von 76 px gleichmaessig neben der Trennlinie verteilt

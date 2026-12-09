@@ -92,7 +92,8 @@ class TransitWidget : public IWidget {
   int leadMinutes_;
 };
 
-// Raumsensor unter den OeV-Zeilen: "Raum  850 ppm · gut" / "21.3 °C · 45 %".
+// Raumklima oben in der Mitte: CO2 in grossen Ziffern mit "ppm" und Bewertung daneben,
+// darunter "21.3 °C · 45 %".
 // Werte aelter als kMaxAgeSec gelten als veraltet und werden als "-" gezeigt.
 class IndoorWidget : public IWidget {
  public:

@@ -10,6 +10,7 @@ enum class Color : uint8_t { Black, White, Accent };  // Accent = Rot
 // Verwendete U8g2-Schriften (Namen wie u8g2_font_<name>_tf / _tn)
 enum class Font : uint8_t {
   Logisoso92Digits,  // grosse Uhrzeit
+  Logisoso42Digits,  // CO2-Wert
   HelvB24,
   HelvB18,
   HelvR18,

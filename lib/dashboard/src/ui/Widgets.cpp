@@ -249,27 +249,29 @@ void TransitWidget::draw(ICanvas& c, const RenderContext& ctx) const {
 
 // ---------------------------------------------------------------- Raumsensor
 void IndoorWidget::draw(ICanvas& c, const RenderContext& ctx) const {
-  const int y0 = kIndoorFirstBaseline;
-  c.drawText(kOutdoorLabelX, y0, "Raum", Font::HelvB14, Align::Left, Color::Accent);
+  c.drawText(kMidX, kIndoorLabelBaseline, "Raum", Font::HelvB14, Align::Left, Color::Accent);
 
   const bool fresh = data_.valid && ctx.now >= data_.measuredAt &&
                      ctx.now - data_.measuredAt <= kMaxAgeSec;
   if (!fresh) {
-    c.drawText(kOutdoorValueX, y0, kMissingValue, Font::HelvR14, Align::Left, Color::Black);
+    c.drawText(kMidX, kIndoorCo2Baseline, kMissingValue, Font::HelvB24, Align::Left,
+               Color::Black);
     return;
   }
+
   char buf[40];
-  snprintf(buf, sizeof buf, "%u ppm · %s", static_cast<unsigned>(data_.co2),
-           co2Category(data_.co2));
-  c.drawText(kOutdoorValueX, y0, buf, fittingFont(c, buf, kOutdoorValueMaxWidth), Align::Left,
+  snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(data_.co2));
+  c.drawText(kMidX, kIndoorCo2Baseline, buf, Font::Logisoso42Digits, Align::Left, Color::Black);
+  const int x = kMidX + c.textWidth(buf, Font::Logisoso42Digits) + kIndoorGap;
+  c.drawText(x, kIndoorUnitBaseline, "ppm", Font::HelvR14, Align::Left, Color::Black);
+  c.drawText(x, kIndoorCo2Baseline, co2Category(data_.co2), Font::HelvB14, Align::Left,
              Color::Black);
 
   // Zahl ohne Einheit, fehlender Wert -> "-" (gleiche Formatierung wie die Temperatur)
   char t[16], h[16];
   snprintf(buf, sizeof buf, "%s °C · %s %%", temperature(t, sizeof t, data_.temperature, 1),
            temperature(h, sizeof h, data_.humidity, 0));
-  c.drawText(kOutdoorValueX, y0 + kIndoorLineHeight, buf,
-             fittingFont(c, buf, kOutdoorValueMaxWidth), Align::Left, Color::Black);
+  c.drawText(kMidX, kIndoorClimateBaseline, buf, Font::HelvB18, Align::Left, Color::Black);
 }
 
 // ---------------------------------------------------------------- Status

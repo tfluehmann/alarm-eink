@@ -19,6 +19,7 @@ uint16_t toEpd(Color c) {
 const uint8_t* toU8g2(Font f) {
   switch (f) {
     case Font::Logisoso92Digits: return u8g2_font_logisoso92_tn;
+    case Font::Logisoso42Digits: return u8g2_font_logisoso42_tn;
     case Font::HelvB24: return u8g2_font_helvB24_tf;
     case Font::HelvB18: return u8g2_font_helvB18_tf;
     case Font::HelvR18: return u8g2_font_helvR18_tf;
