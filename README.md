@@ -14,8 +14,8 @@ Zeigt auf einem 880×528 E-Ink-Display (schwarz/weiss/rot):
 - Die nächsten 2 ÖV-Abfahrten ab Zollikofen, Geisshubel Richtung Unterzollikofen mit Verspätung,
   unter Sonne/UV/Pollen (Linie, Ziel, direkt dahinter die Abfahrtszeit)
   ([transport.opendata.ch](https://transport.opendata.ch), kein API-Key)
-- Raumklima darunter: CO₂ mit Bewertung (< 1000 ppm „gut“, bis 2000 „lüften“, sonst
-  „schlecht“), Temperatur und Feuchte vom Sensor SCD41 (DFRobot SEN0536, I²C an GPIO 21/22).
+- Raumklima oben in der Mitte, beschriftet: CO₂ in grossen Ziffern mit Bewertung
+  (< 1000 ppm „gut“, bis 2000 „lüften“, sonst „schlecht“), Temperatur und Feuchte vom Sensor SCD41 (DFRobot SEN0536, I²C an GPIO 21/22).
   Ausgelesen alle 30–60 s, ohne WLAN; Werte älter als 10 Minuten werden als „-“ gezeigt.
   Höhe über Meer und Temperatur-Offset in `config.h` (`SCD41_ALTITUDE_M`, `SCD41_TEMP_OFFSET_C`).
 

@@ -28,24 +28,27 @@ constexpr int kTransitFirstBaseline = 198;
 constexpr int kTransitLineHeight = 26;
 constexpr int kTransitRows = 2;
 
-// Mittlere Spalte (x 300..538, bis 10 px vor der Trennlinie)
+// Mittlere Spalte (x 300..538, bis 10 px vor der Trennlinie): rote Bezeichnungen links,
+// Werte in einer gemeinsamen Spalte (breiteste Bezeichnung "Feuchte" = 72 px + Abstand)
 constexpr int kMidX = 300;
 constexpr int kMidRight = 538;
+constexpr int kMidValueX = kMidX + 84;
 
-// Raumklima oben in der Mitte: "Raum", CO2 in grossen Ziffern mit "ppm" und Bewertung
-// daneben, darunter Temperatur und Feuchte
+// Raumklima oben: "CO2", darunter der Wert in grossen Ziffern mit "ppm" und Bewertung
+// daneben; dann "Temp." und "Feuchte"
 constexpr int kIndoorLabelBaseline = 30;
 constexpr int kIndoorCo2Baseline = 80;    // Logisoso 42 px -> Oberkante 38
 constexpr int kIndoorUnitBaseline = 56;   // "ppm" neben den Ziffern, oben
-constexpr int kIndoorClimateBaseline = 110;
 constexpr int kIndoorGap = 8;             // zwischen Ziffern und "ppm"/Bewertung
+constexpr int kIndoorTempBaseline = 108;
+constexpr int kIndoorHumidityBaseline = 134;
 
-// Darunter Sonne, UV-Index, Pollen (Bezeichnung links, Wert rechts)
+// Darunter Sonne, UV-Index, Pollen
 constexpr int kOutdoorLabelX = kMidX;
-constexpr int kOutdoorValueX = kMidX + 68;
+constexpr int kOutdoorValueX = kMidValueX;
 constexpr int kOutdoorValueMaxWidth = kMidRight - kOutdoorValueX;
-constexpr int kOutdoorFirstBaseline = 152;
-constexpr int kOutdoorLineHeight = 28;
+constexpr int kOutdoorFirstBaseline = 164;
+constexpr int kOutdoorLineHeight = 26;
 
 // Rechte Spalte: Kurs-Bloecke (Inhalt 56 px: Titel links + Kurs rechts, darunter
 // Zusatzzeile), im Abstand von 76 px gleichmaessig neben der Trennlinie verteilt

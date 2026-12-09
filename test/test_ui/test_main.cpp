@@ -147,8 +147,12 @@ void test_layout_left_and_middle_columns() {
   TEST_ASSERT_TRUE(kMidRight + 10 <= kDividerX);
   // Raumklima oben, darunter Sonne/UV/Pollen, alles ueber der roten Prognose-Linie
   TEST_ASSERT_TRUE(kIndoorLabelBaseline + 4 < kIndoorCo2Baseline - 42);
-  TEST_ASSERT_TRUE(kIndoorCo2Baseline + 4 < kIndoorClimateBaseline - 13);
-  TEST_ASSERT_TRUE(kIndoorClimateBaseline + 5 < kOutdoorFirstBaseline - 14);
+  TEST_ASSERT_TRUE(kIndoorCo2Baseline + 4 < kIndoorTempBaseline - 13);
+  TEST_ASSERT_TRUE(kIndoorTempBaseline + 4 < kIndoorHumidityBaseline - 13);
+  TEST_ASSERT_TRUE(kIndoorHumidityBaseline + 4 < kOutdoorFirstBaseline - 14);
+  // breiteste Bezeichnung ("Feuchte" = 72 px) endet vor der Wertspalte
+  TEST_ASSERT_TRUE(kMidX + 72 + 8 <= kMidValueX);
+  TEST_ASSERT_EQUAL(kMidValueX, kOutdoorValueX);
   TEST_ASSERT_TRUE(kOutdoorFirstBaseline + 2 * kOutdoorLineHeight + 4 < kForecastTop);
   TEST_ASSERT_EQUAL(kMidX, kOutdoorLabelX);
 }
@@ -482,7 +486,7 @@ void test_full_dashboard_uses_red_only_for_headings_and_lines() {
   const std::set<std::string> headings = {"Bitcoin",   "S&P 500",   "Gold (Unze)", "Heute",
                                           "Morgen",    "Mo 23.11.", "Di 24.11.",   "Mi 25.11.",
                                           "Sonne",     "UV",        "Pollen",      "34",
-                                          "Raum"};
+                                          "CO2",       "Temp.",     "Feuchte"};
   for (const auto& op : f.canvas.ops) {
     if (op.color != Color::Accent) continue;
     if (op.kind == Op::Text) {
@@ -523,12 +527,12 @@ void test_outdoor_shows_today_sun_uv_and_no_pollen() {
   WeatherData w = sampleWeather();
   PollenData p = pollenWith(PollenType::Birch, 0.0f);
   OutdoorWidget(w, p).draw(f.canvas, f.ctx);
-  assertText(f.canvas, "Sonne", 300, 152, Font::HelvB14, Align::Left, Color::Accent);
-  assertText(f.canvas, "UV", 300, 180, Font::HelvB14, Align::Left, Color::Accent);
-  assertText(f.canvas, "Pollen", 300, 208, Font::HelvB14, Align::Left, Color::Accent);
-  assertText(f.canvas, "07:41 - 16:49", 368, 152, Font::HelvR14, Align::Left, Color::Black);
-  assertText(f.canvas, "2 niedrig", 368, 180, Font::HelvR14, Align::Left, Color::Black);
-  assertText(f.canvas, "keine", 368, 208, Font::HelvR14, Align::Left, Color::Black);
+  assertText(f.canvas, "Sonne", 300, 164, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "UV", 300, 190, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "Pollen", 300, 216, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "07:41 - 16:49", 384, 164, Font::HelvR14, Align::Left, Color::Black);
+  assertText(f.canvas, "2 niedrig", 384, 190, Font::HelvR14, Align::Left, Color::Black);
+  assertText(f.canvas, "keine", 384, 216, Font::HelvR14, Align::Left, Color::Black);
 }
 
 void test_outdoor_shows_strongest_pollen() {
@@ -536,15 +540,15 @@ void test_outdoor_shows_strongest_pollen() {
   WeatherData w = sampleWeather();
   PollenData p = pollenWith(PollenType::Birch, 95.5f);
   OutdoorWidget(w, p).draw(f.canvas, f.ctx);
-  assertText(f.canvas, "Birke stark", 368, 208, Font::HelvR14, Align::Left, Color::Black);
+  assertText(f.canvas, "Birke stark", 384, 216, Font::HelvR14, Align::Left, Color::Black);
 }
 
 void test_outdoor_long_value_uses_smaller_font() {
-  Fixture f;  // Fake: 10 px pro Byte -> 19 Bytes = 190 px > 170 px
+  Fixture f;  // Fake: 10 px pro Byte -> 19 Bytes = 190 px > 154 px
   WeatherData w = sampleWeather();
   PollenData p = pollenWith(PollenType::Ragweed, 80.0f);
   OutdoorWidget(w, p).draw(f.canvas, f.ctx);
-  assertText(f.canvas, "Ambrosia sehr stark", 368, 208, Font::HelvR12, Align::Left, Color::Black);
+  assertText(f.canvas, "Ambrosia sehr stark", 384, 216, Font::HelvR12, Align::Left, Color::Black);
 }
 
 void test_outdoor_without_data_shows_placeholders() {
@@ -728,18 +732,21 @@ static IndoorData sampleIndoor() {
   return d;
 }
 
-void test_indoor_shows_co2_rating_temperature_and_humidity() {
+void test_indoor_shows_labelled_co2_temperature_and_humidity() {
   Fixture f;
   f.canvas.charWidth = 8;
   IndoorData d = sampleIndoor();
   IndoorWidget(d).draw(f.canvas, f.ctx);
-  assertText(f.canvas, "Raum", 300, 30, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "CO2", 300, 30, Font::HelvB14, Align::Left, Color::Accent);
   assertText(f.canvas, "850", 300, 80, Font::Logisoso42Digits, Align::Left, Color::Black);
   // "ppm" und Bewertung direkt neben den Ziffern: 300 + 3 * 8 + 8
   assertText(f.canvas, "ppm", 332, 56, Font::HelvR14, Align::Left, Color::Black);
   assertText(f.canvas, "gut", 332, 80, Font::HelvB14, Align::Left, Color::Black);
-  assertText(f.canvas, "21.3 °C · 45 %", 300, 110, Font::HelvB18, Align::Left, Color::Black);
-  TEST_ASSERT_EQUAL(5, (int)f.canvas.texts().size());
+  assertText(f.canvas, "Temp.", 300, 108, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "21.3 °C", 384, 108, Font::HelvB18, Align::Left, Color::Black);
+  assertText(f.canvas, "Feuchte", 300, 134, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "45 %", 384, 134, Font::HelvB18, Align::Left, Color::Black);
+  TEST_ASSERT_EQUAL(8, (int)f.canvas.texts().size());
 }
 
 void test_indoor_four_digit_co2_moves_unit_right() {
@@ -766,15 +773,21 @@ void test_indoor_without_or_with_stale_data_shows_placeholder() {
   Fixture f;
   IndoorData none;
   IndoorWidget(none).draw(f.canvas, f.ctx);
-  assertText(f.canvas, "Raum", 300, 30, Font::HelvB14, Align::Left, Color::Accent);
-  assertText(f.canvas, "-", 300, 80, Font::HelvB24, Align::Left, Color::Black);
-  TEST_ASSERT_EQUAL(2, (int)f.canvas.texts().size());
+  assertText(f.canvas, "CO2", 300, 30, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "Temp.", 300, 108, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "Feuchte", 300, 134, Font::HelvB14, Align::Left, Color::Accent);
+  int dashes = 0;
+  for (const Op* op : f.canvas.texts())
+    if (op->text == "-") dashes++;
+  TEST_ASSERT_EQUAL(3, dashes);  // CO2, Temperatur, Feuchte
+  TEST_ASSERT_EQUAL(6, (int)f.canvas.texts().size());
 
   fake::Canvas stale;
   IndoorData old = sampleIndoor();
   old.measuredAt = kNow - IndoorWidget::kMaxAgeSec - 1;  // aelter als 10 Minuten
   IndoorWidget(old).draw(stale, f.ctx);
   TEST_ASSERT_NOT_NULL(stale.findText("-"));
+  TEST_ASSERT_FALSE(stale.hasTextContaining("°C"));
   TEST_ASSERT_FALSE(stale.hasTextContaining("ppm"));
 
   fake::Canvas justFresh;
@@ -793,7 +806,8 @@ void test_indoor_missing_humidity_shows_dash_not_nan() {
   IndoorData d = sampleIndoor();
   d.humidity = NAN;
   IndoorWidget(d).draw(f.canvas, f.ctx);
-  TEST_ASSERT_NOT_NULL(f.canvas.findText("21.3 °C · - %"));
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("21.3 °C"));
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("- %"));
   TEST_ASSERT_FALSE(f.canvas.hasTextContaining("nan"));
 }
 
@@ -840,7 +854,7 @@ int main() {
   RUN_TEST(test_transit_uses_render_time_not_wall_clock);
   RUN_TEST(test_transit_truncates_long_destination_utf8_safe);
   RUN_TEST(test_transit_without_data_or_departures);
-  RUN_TEST(test_indoor_shows_co2_rating_temperature_and_humidity);
+  RUN_TEST(test_indoor_shows_labelled_co2_temperature_and_humidity);
   RUN_TEST(test_indoor_four_digit_co2_moves_unit_right);
   RUN_TEST(test_indoor_high_co2_says_ventilate);
   RUN_TEST(test_indoor_without_or_with_stale_data_shows_placeholder);

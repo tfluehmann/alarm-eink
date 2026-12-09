@@ -249,17 +249,24 @@ void TransitWidget::draw(ICanvas& c, const RenderContext& ctx) const {
 
 // ---------------------------------------------------------------- Raumsensor
 void IndoorWidget::draw(ICanvas& c, const RenderContext& ctx) const {
-  c.drawText(kMidX, kIndoorLabelBaseline, "Raum", Font::HelvB14, Align::Left, Color::Accent);
+  c.drawText(kMidX, kIndoorLabelBaseline, "CO2", Font::HelvB14, Align::Left, Color::Accent);
+  c.drawText(kMidX, kIndoorTempBaseline, "Temp.", Font::HelvB14, Align::Left, Color::Accent);
+  c.drawText(kMidX, kIndoorHumidityBaseline, "Feuchte", Font::HelvB14, Align::Left,
+             Color::Accent);
 
   const bool fresh = data_.valid && ctx.now >= data_.measuredAt &&
                      ctx.now - data_.measuredAt <= kMaxAgeSec;
   if (!fresh) {
     c.drawText(kMidX, kIndoorCo2Baseline, kMissingValue, Font::HelvB24, Align::Left,
                Color::Black);
+    c.drawText(kMidValueX, kIndoorTempBaseline, kMissingValue, Font::HelvB18, Align::Left,
+               Color::Black);
+    c.drawText(kMidValueX, kIndoorHumidityBaseline, kMissingValue, Font::HelvB18, Align::Left,
+               Color::Black);
     return;
   }
 
-  char buf[40];
+  char buf[24];
   snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(data_.co2));
   c.drawText(kMidX, kIndoorCo2Baseline, buf, Font::Logisoso42Digits, Align::Left, Color::Black);
   const int x = kMidX + c.textWidth(buf, Font::Logisoso42Digits) + kIndoorGap;
@@ -268,10 +275,12 @@ void IndoorWidget::draw(ICanvas& c, const RenderContext& ctx) const {
              Color::Black);
 
   // Zahl ohne Einheit, fehlender Wert -> "-" (gleiche Formatierung wie die Temperatur)
-  char t[16], h[16];
-  snprintf(buf, sizeof buf, "%s °C · %s %%", temperature(t, sizeof t, data_.temperature, 1),
-           temperature(h, sizeof h, data_.humidity, 0));
-  c.drawText(kMidX, kIndoorClimateBaseline, buf, Font::HelvB18, Align::Left, Color::Black);
+  char num[16];
+  snprintf(buf, sizeof buf, "%s °C", temperature(num, sizeof num, data_.temperature, 1));
+  c.drawText(kMidValueX, kIndoorTempBaseline, buf, Font::HelvB18, Align::Left, Color::Black);
+  snprintf(buf, sizeof buf, "%s %%", temperature(num, sizeof num, data_.humidity, 0));
+  c.drawText(kMidValueX, kIndoorHumidityBaseline, buf, Font::HelvB18, Align::Left,
+             Color::Black);
 }
 
 // ---------------------------------------------------------------- Status
