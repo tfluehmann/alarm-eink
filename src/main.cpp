@@ -1,4 +1,5 @@
-// E-Ink Dashboard: Uhrzeit, Datum, Wetter, Sonne/UV/Pollen, Bitcoin, S&P 500, Gold, OeV
+// E-Ink Dashboard: Uhrzeit, Datum, Wetter, Sonne/UV/Pollen, Bitcoin, S&P 500, Gold, OeV,
+// Raumklima (SCD41)
 // Hardware: HINK-E075A07-A0 (7.5", 880x528, schwarz/weiss/rot, SSD1677) + Waveshare ESP32 Driver Board
 //
 // Diese Datei ist nur die "Composition Root": Sie verdrahtet die Hardware-Adapter
@@ -11,9 +12,12 @@
 
 #include "app/Dashboard.h"
 #include "data/FetchCoordinator.h"
+#include "data/FetcherGroup.h"
+#include "data/Scd41Sensor.h"
 #include "data/Providers.h"
 #include "platform/ArduinoSleeper.h"
 #include "platform/EpaperPanel.h"
+#include "platform/Esp32I2cBus.h"
 #include "platform/Esp32HttpClient.h"
 #include "platform/Esp32Network.h"
 #include "platform/SerialLogger.h"
@@ -31,6 +35,7 @@ static Esp32Network network(WIFI_SSID, WIFI_PASSWORD, WIFI_TX_POWER, logger);
 static Esp32HttpClient http(logger);
 static EpaperPanel panel;
 static ArduinoSleeper sleeper;
+static Esp32I2cBus i2c(I2C_SDA_PIN, I2C_SCL_PIN, 100000);
 
 // ---------- Datenquellen (Abruf-Reihenfolge = Registrier-Reihenfolge) ----------
 static WeatherProvider weather(http, logger, LATITUDE, LONGITUDE, WEATHER_INTERVAL_MIN);
@@ -42,6 +47,10 @@ static PollenProvider pollen(http, logger, LATITUDE, LONGITUDE, POLLEN_INTERVAL_
 static TransitProvider transit(http, logger, TRANSIT_STATION_ID, TRANSIT_INTERVAL_MIN,
                                TRANSIT_VIA);
 static FetchCoordinator fetcher(network, systemClock, logger);
+// Raumsensor: lokal am I2C-Bus, braucht kein WLAN
+static Scd41Sensor indoor(i2c, sleeper, systemClock, logger, SCD41_TEMP_OFFSET_C,
+                          SCD41_ALTITUDE_M);
+static FetcherGroup allSources;  // Sensor + Web-Datenquellen
 
 // ---------- Bildschirm (Zeichen-Reihenfolge = Registrier-Reihenfolge) ----------
 static ClockWidget clockWidget(weather.data(), LOCATION_NAME);
@@ -52,12 +61,13 @@ static BitcoinWidget bitcoinWidget(bitcoin.data(), layout::marketBlockY(0));
 static QuoteWidget sp500Widget(sp500.data(), layout::marketBlockY(1), "S&P 500", "");
 static QuoteWidget goldWidget(gold.data(), layout::marketBlockY(2), "Gold (Unze)", "$ ");
 static TransitWidget transitWidget(transit.data(), TRANSIT_STRIP_PREFIX, TRANSIT_WALK_MIN);
+static IndoorWidget indoorWidget(indoor.data());
 static ForecastWidget forecastWidget(weather.data());
 static StatusWidget statusWidget(network, fetcher);
 static Screen screen;
 
 // ---------- Ablauf (Zeichnen + Abrufen) ----------
-static Dashboard dashboard(systemClock, network, fetcher, panel, screen, sleeper,
+static Dashboard dashboard(systemClock, network, allSources, panel, screen, sleeper,
                            DISPLAY_INTERVAL_MIN);
 
 void setup() {
@@ -66,6 +76,8 @@ void setup() {
   Serial.println("\nE-Ink Dashboard startet");
 
   panel.begin();
+  i2c.begin();
+  indoor.begin();
 
   fetcher.add(weather);
   fetcher.add(bitcoin);
@@ -73,6 +85,8 @@ void setup() {
   fetcher.add(gold);
   fetcher.add(pollen);
   fetcher.add(transit);
+  allSources.add(indoor);
+  allSources.add(fetcher);
 
   screen.add(clockWidget);
   screen.add(outdoorWidget);
@@ -81,6 +95,7 @@ void setup() {
   screen.add(sp500Widget);
   screen.add(goldWidget);
   screen.add(transitWidget);
+  screen.add(indoorWidget);
   screen.add(forecastWidget);
   screen.add(statusWidget);
 

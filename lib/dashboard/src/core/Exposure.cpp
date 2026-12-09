@@ -87,4 +87,11 @@ PollenSummary strongestPollen(const PollenData& data) {
   return best;
 }
 
+const char* co2Category(int ppm) {
+  if (ppm <= 0) return "-";
+  if (ppm < 1000) return "gut";
+  if (ppm < 2000) return "lüften";
+  return "schlecht";
+}
+
 }  // namespace dash

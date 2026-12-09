@@ -14,6 +14,10 @@ Zeigt auf einem 880×528 E-Ink-Display (schwarz/weiss/rot):
 - Die nächsten 2 ÖV-Abfahrten ab Zollikofen, Geisshubel Richtung Unterzollikofen mit Verspätung,
   unter Sonne/UV/Pollen (Linie, Ziel, direkt dahinter die Abfahrtszeit)
   ([transport.opendata.ch](https://transport.opendata.ch), kein API-Key)
+- Raumklima darunter: CO₂ mit Bewertung (< 1000 ppm „gut“, bis 2000 „lüften“, sonst
+  „schlecht“), Temperatur und Feuchte vom Sensor SCD41 (DFRobot SEN0536, I²C an GPIO 21/22).
+  Ausgelesen alle 30–60 s, ohne WLAN; Werte älter als 10 Minuten werden als „-“ gezeigt.
+  Höhe über Meer und Temperatur-Offset in `config.h` (`SCD41_ALTITUDE_M`, `SCD41_TEMP_OFFSET_C`).
 
 
 ## Hardware
@@ -22,7 +26,7 @@ Zeigt auf einem 880×528 E-Ink-Display (schwarz/weiss/rot):
   kompatibel zu Good Display GDEH075Z90 → GxEPD2-Treiber `GxEPD2_750c_Z90`)
 - Waveshare e-Paper ESP32 Driver Board (Pins sind im Code fest eingestellt)
 - USB-Netzteil
-- geplant: CO₂-/Temperatur-/Feuchtesensor SCD41 (DFRobot SEN0536, I²C an GPIO 21/22)
+- CO₂-/Temperatur-/Feuchtesensor SCD41 (DFRobot SEN0536, I²C an GPIO 21/22)
 
 Details, Verdrahtungspläne und eine geprüfte, optionale Displaybeleuchtung:
 [docs/hardware.md](docs/hardware.md).
@@ -87,20 +91,22 @@ lib/dashboard/src/          läuft auf ESP32 und PC (keine Arduino-Abhängigkeit
   core/   Models, Format (59'931.20), CivilDate, GermanText, WeatherCode,
           Forecast (Heute/Morgen/"Mo 23.11."), Scheduling (Abruf-/Display-Takt),
           YahooClose (Schlusskurs des letzten abgeschlossenen Handelstags),
-          Exposure (UV-/Pollen-Stufen), Transit (Auswahl/Beschriftung der Abfahrten),
+          Exposure (UV-/Pollen-/CO₂-Stufen), Transit (Auswahl/Beschriftung der Abfahrten),
+          Scd41Protocol (Befehle, CRC, Umrechnung des Raumsensors),
           IClock, ISleeper, StatusSources (INetworkStatus, IDataFreshness)
-  data/   Interfaces IHttpClient, INetwork, IDataProvider, IFetcher, ILogger;
+  data/   Interfaces IHttpClient, INetwork, IDataProvider, IFetcher, II2cBus, ILogger;
           Parsers (Open-Meteo, CoinGecko, Yahoo, Pollen, ÖV, inkl. JSON-Filter), Providers,
-          FetchCoordinator
+          FetchCoordinator (Web, nur mit WLAN), Scd41Sensor (lokal, ohne WLAN),
+          FetcherGroup (fasst beide fuer den Ablauf zusammen)
   ui/     ICanvas (Zeichenfläche), IDisplay, Widgets (Uhr, Sonne/UV/Pollen, Kurse, ÖV,
-          Prognose, Status),
+          Raum, Prognose, Status),
           WeatherIcons, Screen, Layout
   app/    Dashboard: Ablauf von setup()/loop() (Start, Zeichnen, Abrufen)
 src/
   platform/  ESP32-Adapter: Esp32HttpClient (WiFiClientSecure/HTTPClient),
              Esp32Network (WLAN, reduzierte Sendeleistung), SystemClock (NTP),
              GxEpdCanvas (GxEPD2 + U8g2), EpaperPanel (Pins, SPI, Seitenpuffer),
-             ArduinoSleeper (delay)
+             Esp32I2cBus (Wire), ArduinoSleeper (delay)
   main.cpp   verdrahtet alles (Composition Root); setup()/loop() rufen nur
              dashboard.start() bzw. dashboard.tick() auf
 ```

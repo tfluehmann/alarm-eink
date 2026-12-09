@@ -16,7 +16,6 @@ constexpr int kClockBaseline = 122;
 constexpr int kDateX = 26;
 constexpr int kDateBaseline = 176;  // HelvB24, optisch mittig zwischen den zwei OeV-Zeilen
 constexpr int kCurrentWeatherBaseline = 220;
-constexpr int kCurrentWeatherMaxWidth = kDividerX - 10 - kDateX;  // breiter -> HelvB14
 
 // Rechts neben der Uhr (endet bei x=288): Sonne, UV-Index, Pollen
 constexpr int kOutdoorLabelX = 312;
@@ -34,6 +33,13 @@ constexpr int kTransitGap = 8;  // zwischen Ziel und Abfahrtszeit
 constexpr int kTransitFirstBaseline = 154;
 constexpr int kTransitLineHeight = 26;
 constexpr int kTransitRows = 2;
+
+// Unter den OeV-Zeilen im gleichen Raster: Raumsensor (CO2 + Bewertung, darunter T / Feuchte)
+constexpr int kIndoorFirstBaseline = kTransitFirstBaseline + kTransitRows * kTransitLineHeight;
+constexpr int kIndoorLineHeight = kTransitLineHeight;
+
+// Wetterzeile links darf nicht in die Spalte Sonne/UV/Pollen/OeV/Raum laufen
+constexpr int kCurrentWeatherMaxWidth = kOutdoorLabelX - 10 - kDateX;
 
 // Rechte Spalte: Kurs-Bloecke (Inhalt 56 px: Titel links + Kurs rechts, darunter
 // Zusatzzeile), im Abstand von 76 px gleichmaessig neben der Trennlinie verteilt

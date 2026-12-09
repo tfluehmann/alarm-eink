@@ -53,6 +53,15 @@ struct PollenData {
   float dailyMax[kPollenTypes] = {NAN, NAN, NAN, NAN, NAN};
 };
 
+// Messwerte des Raumsensors (SCD41)
+struct IndoorData {
+  bool valid = false;
+  uint16_t co2 = 0;           // ppm
+  float temperature = NAN;    // °C
+  float humidity = NAN;       // % rF
+  time_t measuredAt = 0;      // Zeitpunkt der letzten gueltigen Messung
+};
+
 // Abfahrten einer OeV-Haltestelle (genug, damit nach Richtungsfilter noch 2 uebrig bleiben)
 constexpr int kMaxDepartures = 10;
 

@@ -10,6 +10,8 @@
 #include "../support/Fakes.h"
 #include "../support/Fixtures.h"
 #include "data/FetchCoordinator.h"
+#include "data/FetcherGroup.h"
+#include "data/Scd41Sensor.h"
 #include "data/Parsers.h"
 #include "data/Providers.h"
 
@@ -849,6 +851,160 @@ void test_transit_provider_url_and_fetch() {
   TEST_ASSERT_EQUAL(7, p.data().count);
 }
 
+// ====================================================================== SCD41-Sensor
+
+static const std::vector<uint8_t> kReady = {0x80, 0x06, 0x04};
+static const std::vector<uint8_t> kNotReady = {0x80, 0x00, 0xA2};
+static const std::vector<uint8_t> kMeasurement = {0x01, 0xF4, 0x33, 0x66, 0x67,
+                                                  0xA2, 0x5E, 0xB9, 0x3C};  // 500 ppm, 25 °C, 37 %
+
+struct SensorFixture {
+  fake::I2cBus bus;
+  fake::Clock clock{1795283100};
+  fake::Sleeper sleeper{clock};
+  fake::Logger log;
+  Scd41Sensor sensor{bus, sleeper, clock, log, 4.0f, 560};
+};
+
+void test_scd41_begin_stops_configures_and_starts() {
+  SensorFixture f;
+  TEST_ASSERT_TRUE(f.sensor.begin());
+  TEST_ASSERT_TRUE(f.sensor.started());
+  const std::vector<uint16_t> expected = {0x3F86, 0x241D, 0x2427, 0x21B1};
+  TEST_ASSERT_TRUE(f.bus.commands() == expected);
+  for (const auto& w : f.bus.writes) TEST_ASSERT_EQUAL_HEX8(0x62, w.address);
+  // Argumente mit CRC: Offset 4 °C = 0x05DA (CRC 0x29), Hoehe 560 m = 0x0230 (CRC 0x9D)
+  const std::vector<uint8_t> offset = {0x24, 0x1D, 0x05, 0xDA, 0x29};
+  const std::vector<uint8_t> altitude = {0x24, 0x27, 0x02, 0x30, 0x9D};
+  TEST_ASSERT_TRUE(f.bus.writes[1].data == offset);
+  TEST_ASSERT_TRUE(f.bus.writes[2].data == altitude);
+  TEST_ASSERT_TRUE(f.sleeper.totalMs >= 500);  // Wartezeit nach dem Stoppen
+  TEST_ASSERT_EQUAL_STRING("SCD41: Messung gestartet (Offset 4.0 C, Hoehe 560 m)\n",
+                           f.log.lines.back().c_str());
+}
+
+void test_scd41_begin_without_sensor_fails_and_logs() {
+  SensorFixture f;
+  f.bus.present = false;
+  TEST_ASSERT_FALSE(f.sensor.begin());
+  TEST_ASSERT_FALSE(f.sensor.started());
+  TEST_ASSERT_EQUAL(1, (int)f.bus.writes.size());  // nur der Stopp-Befehl
+  TEST_ASSERT_EQUAL_STRING("SCD41: keine Antwort an 0x62\n", f.log.lines.back().c_str());
+}
+
+void test_scd41_update_reads_measurement_when_ready() {
+  SensorFixture f;
+  TEST_ASSERT_TRUE(f.sensor.begin());
+  f.bus.writes.clear();
+  f.bus.queue(kReady);
+  f.bus.queue(kMeasurement);
+  f.sensor.update(false);
+  const std::vector<uint16_t> expected = {0xE4B8, 0xEC05};
+  TEST_ASSERT_TRUE(f.bus.commands() == expected);
+  const IndoorData& d = f.sensor.data();
+  TEST_ASSERT_TRUE(d.valid);
+  TEST_ASSERT_EQUAL(500, d.co2);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 25.0f, d.temperature);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 37.0f, d.humidity);
+  TEST_ASSERT_EQUAL((long)f.clock.now(), (long)d.measuredAt);
+  TEST_ASSERT_EQUAL_STRING("Raum: 500 ppm, 25.0 C, 37 %\n", f.log.lines.back().c_str());
+}
+
+void test_scd41_update_without_new_data_keeps_old_values() {
+  SensorFixture f;
+  f.sensor.begin();
+  f.bus.queue(kReady);
+  f.bus.queue(kMeasurement);
+  f.sensor.update(false);
+  const time_t first = f.sensor.data().measuredAt;
+  f.clock.advance(60);
+  f.bus.writes.clear();
+  f.bus.queue(kNotReady);
+  f.sensor.update(false);
+  TEST_ASSERT_EQUAL(1, (int)f.bus.writes.size());  // nur Status abgefragt
+  TEST_ASSERT_EQUAL((long)first, (long)f.sensor.data().measuredAt);
+  TEST_ASSERT_TRUE(f.sensor.data().valid);
+}
+
+void test_scd41_update_is_rate_limited_unless_forced() {
+  SensorFixture f;
+  f.sensor.begin();
+  f.bus.writes.clear();
+  f.bus.queue(kNotReady);
+  f.sensor.update(false);
+  TEST_ASSERT_EQUAL(1, (int)f.bus.writes.size());
+  f.clock.advance(Scd41Sensor::kPollIntervalSec - 1);
+  f.sensor.update(false);  // zu frueh
+  TEST_ASSERT_EQUAL(1, (int)f.bus.writes.size());
+  f.bus.queue(kNotReady);
+  f.sensor.update(true);  // force
+  TEST_ASSERT_EQUAL(2, (int)f.bus.writes.size());
+  f.clock.advance(Scd41Sensor::kPollIntervalSec);
+  f.bus.queue(kNotReady);
+  f.sensor.update(false);
+  TEST_ASSERT_EQUAL(3, (int)f.bus.writes.size());
+}
+
+void test_scd41_crc_error_keeps_previous_data() {
+  SensorFixture f;
+  f.sensor.begin();
+  f.bus.queue(kReady);
+  f.bus.queue(kMeasurement);
+  f.sensor.update(false);
+  f.clock.advance(60);
+  std::vector<uint8_t> broken = kMeasurement;
+  broken[0] = 0x07;  // CO2-Wort ohne passende CRC
+  f.bus.queue(kReady);
+  f.bus.queue(broken);
+  f.sensor.update(false);
+  TEST_ASSERT_EQUAL(500, f.sensor.data().co2);
+  TEST_ASSERT_EQUAL_STRING("SCD41: Messung ungueltig\n", f.log.lines.back().c_str());
+  TEST_ASSERT_TRUE(f.sensor.started());
+}
+
+void test_scd41_reinitialises_after_sensor_was_missing_or_unplugged() {
+  SensorFixture f;
+  f.bus.present = false;
+  TEST_ASSERT_FALSE(f.sensor.begin());
+  f.sensor.update(false);  // versucht erneut zu starten, Sensor fehlt weiter
+  TEST_ASSERT_FALSE(f.sensor.started());
+  f.bus.present = true;  // Sensor eingesteckt
+  f.clock.advance(Scd41Sensor::kPollIntervalSec);
+  f.bus.writes.clear();
+  f.bus.queue(kReady);
+  f.bus.queue(kMeasurement);
+  f.sensor.update(false);
+  TEST_ASSERT_TRUE(f.sensor.started());
+  const std::vector<uint16_t> expected = {0x3F86, 0x241D, 0x2427, 0x21B1, 0xE4B8, 0xEC05};
+  TEST_ASSERT_TRUE(f.bus.commands() == expected);
+  TEST_ASSERT_TRUE(f.sensor.data().valid);
+  // Status nicht lesbar (Stecker gezogen) -> beim naechsten Mal neu initialisieren
+  f.clock.advance(Scd41Sensor::kPollIntervalSec);
+  f.sensor.update(false);  // keine Antwort in der Warteschlange
+  TEST_ASSERT_FALSE(f.sensor.started());
+  TEST_ASSERT_TRUE(f.sensor.data().valid);  // alte Daten bleiben
+}
+
+void test_fetcher_group_updates_all_in_order() {
+  std::vector<std::string> calls;
+  struct Recorder : IFetcher {
+    Recorder(std::vector<std::string>& c, const char* n) : calls(c), name(n) {}
+    void update(bool force) override { calls.push_back(std::string(name) + (force ? "!" : "")); }
+    std::vector<std::string>& calls;
+    const char* name;
+  };
+  Recorder a(calls, "Sensor"), b(calls, "Web");
+  FetcherGroup g;
+  TEST_ASSERT_TRUE(g.add(a));
+  TEST_ASSERT_TRUE(g.add(b));
+  g.update(false);
+  g.update(true);
+  const std::vector<std::string> expected = {"Sensor", "Web", "Sensor!", "Web!"};
+  TEST_ASSERT_TRUE(calls == expected);
+  for (int i = 2; i < FetcherGroup::kMaxFetchers; i++) TEST_ASSERT_TRUE(g.add(a));
+  TEST_ASSERT_FALSE(g.add(a));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_openmeteo_parses_current_and_six_days);
@@ -907,5 +1063,13 @@ int main() {
   RUN_TEST(test_stationboard_via_matches_destination_without_passlist);
   RUN_TEST(test_stationboard_filter_with_passlist_keeps_only_station_names);
   RUN_TEST(test_transit_provider_with_via_requests_passlist);
+  RUN_TEST(test_scd41_begin_stops_configures_and_starts);
+  RUN_TEST(test_scd41_begin_without_sensor_fails_and_logs);
+  RUN_TEST(test_scd41_update_reads_measurement_when_ready);
+  RUN_TEST(test_scd41_update_without_new_data_keeps_old_values);
+  RUN_TEST(test_scd41_update_is_rate_limited_unless_forced);
+  RUN_TEST(test_scd41_crc_error_keeps_previous_data);
+  RUN_TEST(test_scd41_reinitialises_after_sensor_was_missing_or_unplugged);
+  RUN_TEST(test_fetcher_group_updates_all_in_order);
   return UNITY_END();
 }

@@ -15,6 +15,7 @@
 #include "data/IDataProvider.h"
 #include "data/IFetcher.h"
 #include "data/IHttpClient.h"
+#include "data/II2cBus.h"
 #include "data/ILogger.h"
 #include "data/INetwork.h"
 #include "ui/IDisplay.h"
@@ -77,6 +78,45 @@ class HttpClient : public dash::IHttpClient {
 
  private:
   std::vector<Route> routes_;
+};
+
+// I2C-Bus: zeichnet Schreibzugriffe auf und liefert vorbereitete Antworten der Reihe nach.
+class I2cBus : public dash::II2cBus {
+ public:
+  struct Write {
+    uint8_t address;
+    std::vector<uint8_t> data;
+  };
+
+  bool write(uint8_t address, const uint8_t* data, size_t len) override {
+    writes.push_back({address, std::vector<uint8_t>(data, data + len)});
+    return present;
+  }
+  bool read(uint8_t address, uint8_t* data, size_t len) override {
+    reads++;
+    lastReadAddress = address;
+    if (!present || responses.empty()) return false;
+    const std::vector<uint8_t> r = responses.front();
+    responses.erase(responses.begin());
+    if (r.size() != len) return false;
+    std::memcpy(data, r.data(), len);
+    return true;
+  }
+  void queue(const std::vector<uint8_t>& response) { responses.push_back(response); }
+
+  // Befehlscodes (erste 2 Bytes) aller Schreibzugriffe
+  std::vector<uint16_t> commands() const {
+    std::vector<uint16_t> out;
+    for (const auto& w : writes)
+      if (w.data.size() >= 2) out.push_back(static_cast<uint16_t>((w.data[0] << 8) | w.data[1]));
+    return out;
+  }
+
+  bool present = true;
+  std::vector<Write> writes;
+  std::vector<std::vector<uint8_t>> responses;
+  int reads = 0;
+  uint8_t lastReadAddress = 0;
 };
 
 class Network : public dash::INetwork {

@@ -12,6 +12,7 @@
 #include "core/Forecast.h"
 #include "core/Format.h"
 #include "core/GermanText.h"
+#include "core/Scd41Protocol.h"
 #include "core/Scheduling.h"
 #include "core/Transit.h"
 #include "core/WeatherCode.h"
@@ -550,6 +551,77 @@ void test_transit_line_label_and_destination_helpers() {
   ASSERT_STR("", beforeComma(nullptr));
 }
 
+// ====================================================================== SCD41-Protokoll
+
+void test_scd41_crc8_matches_datasheet_example() {
+  const uint8_t beef[] = {0xBE, 0xEF};
+  TEST_ASSERT_EQUAL_HEX8(0x92, scd41::crc8(beef, 2));  // Beispiel aus dem Sensirion-Datenblatt
+  const uint8_t co2[] = {0x01, 0xF4};
+  TEST_ASSERT_EQUAL_HEX8(0x33, scd41::crc8(co2, 2));
+}
+
+void test_scd41_encodes_commands_with_and_without_argument() {
+  uint8_t buf[5] = {};
+  TEST_ASSERT_EQUAL(2, (int)scd41::encodeCommand(scd41::kCmdStartPeriodicMeasurement, buf));
+  TEST_ASSERT_EQUAL_HEX8(0x21, buf[0]);
+  TEST_ASSERT_EQUAL_HEX8(0xB1, buf[1]);
+  // Hoehe 560 m = 0x0230, CRC 0x9D
+  TEST_ASSERT_EQUAL(5, (int)scd41::encodeCommandWithArgument(scd41::kCmdSetSensorAltitude, 560, buf));
+  const uint8_t expected[] = {0x24, 0x27, 0x02, 0x30, 0x9D};
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, buf, 5);
+}
+
+void test_scd41_temperature_offset_word() {
+  TEST_ASSERT_EQUAL_HEX16(0x05DA, scd41::temperatureOffsetWord(4.0f));  // Werkseinstellung
+  TEST_ASSERT_EQUAL_HEX16(0x0463, scd41::temperatureOffsetWord(3.0f));
+  TEST_ASSERT_EQUAL_HEX16(0x0000, scd41::temperatureOffsetWord(-2.0f));  // begrenzt
+  TEST_ASSERT_EQUAL_HEX16(0x0000, scd41::temperatureOffsetWord(NAN));
+  TEST_ASSERT_EQUAL_HEX16(scd41::temperatureOffsetWord(20.0f), scd41::temperatureOffsetWord(99.0f));
+}
+
+void test_scd41_decodes_data_ready_status() {
+  bool ready = true;
+  const uint8_t notReady[] = {0x80, 0x00, 0xA2};
+  TEST_ASSERT_TRUE(scd41::decodeDataReady(notReady, ready));
+  TEST_ASSERT_FALSE(ready);  // untere 11 Bit = 0
+  const uint8_t isReady[] = {0x80, 0x06, 0x04};
+  TEST_ASSERT_TRUE(scd41::decodeDataReady(isReady, ready));
+  TEST_ASSERT_TRUE(ready);
+  const uint8_t badCrc[] = {0x80, 0x06, 0x05};
+  TEST_ASSERT_FALSE(scd41::decodeDataReady(badCrc, ready));
+}
+
+void test_scd41_decodes_measurement_datasheet_example() {
+  // Datenblatt: 500 ppm, 25 °C, 37 % rF
+  const uint8_t raw[] = {0x01, 0xF4, 0x33, 0x66, 0x67, 0xA2, 0x5E, 0xB9, 0x3C};
+  scd41::Measurement m;
+  TEST_ASSERT_TRUE(scd41::decodeMeasurement(raw, m));
+  TEST_ASSERT_EQUAL(500, m.co2);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 25.0f, m.temperature);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 37.0f, m.humidity);
+}
+
+void test_scd41_rejects_crc_errors_and_zero_co2() {
+  scd41::Measurement m;
+  m.co2 = 123;
+  uint8_t raw[] = {0x01, 0xF4, 0x33, 0x66, 0x67, 0xA2, 0x5E, 0xB9, 0x3C};
+  raw[7] ^= 0x01;  // Feuchte-Wort verfaelscht
+  TEST_ASSERT_FALSE(scd41::decodeMeasurement(raw, m));
+  TEST_ASSERT_EQUAL(123, m.co2);  // unveraendert
+  const uint8_t zero[] = {0x00, 0x00, 0x81, 0x66, 0x67, 0xA2, 0x5E, 0xB9, 0x3C};
+  TEST_ASSERT_EQUAL_HEX8(0x81, scd41::crc8(zero, 2));
+  TEST_ASSERT_FALSE(scd41::decodeMeasurement(zero, m));  // CO2 0 = ungueltig
+}
+
+void test_co2_category_thresholds() {
+  ASSERT_STR("-", co2Category(0));
+  ASSERT_STR("gut", co2Category(420));
+  ASSERT_STR("gut", co2Category(999));
+  ASSERT_STR("lüften", co2Category(1000));
+  ASSERT_STR("lüften", co2Category(1999));
+  ASSERT_STR("schlecht", co2Category(2000));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_formatNumber_large_values_are_not_truncated);
@@ -601,5 +673,12 @@ int main() {
   RUN_TEST(test_transit_select_skips_departed_and_too_close);
   RUN_TEST(test_transit_select_handles_invalid_and_exhausted_data);
   RUN_TEST(test_transit_line_label_and_destination_helpers);
+  RUN_TEST(test_scd41_crc8_matches_datasheet_example);
+  RUN_TEST(test_scd41_encodes_commands_with_and_without_argument);
+  RUN_TEST(test_scd41_temperature_offset_word);
+  RUN_TEST(test_scd41_decodes_data_ready_status);
+  RUN_TEST(test_scd41_decodes_measurement_datasheet_example);
+  RUN_TEST(test_scd41_rejects_crc_errors_and_zero_co2);
+  RUN_TEST(test_co2_category_thresholds);
   return UNITY_END();
 }

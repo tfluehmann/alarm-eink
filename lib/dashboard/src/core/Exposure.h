@@ -1,5 +1,5 @@
 #pragma once
-// Einstufung von UV-Index und Pollenbelastung (deutsche Texte).
+// Einstufung von UV-Index, Pollenbelastung und Raumluft (deutsche Texte).
 
 #include "core/Models.h"
 
@@ -24,5 +24,9 @@ struct PollenSummary {
 
 // Pollenart mit der hoechsten Stufe (bei Gleichstand die erste in PollenType-Reihenfolge).
 PollenSummary strongestPollen(const PollenData& data);
+
+// CO2 in der Raumluft, angelehnt an das Umweltbundesamt:
+// < 1000 ppm "gut", < 2000 ppm "lüften", sonst "schlecht"; <= 0 -> "-".
+const char* co2Category(int ppm);
 
 }  // namespace dash

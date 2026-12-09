@@ -92,6 +92,18 @@ class TransitWidget : public IWidget {
   int leadMinutes_;
 };
 
+// Raumsensor unter den OeV-Zeilen: "Raum  850 ppm · gut" / "21.3 °C · 45 %".
+// Werte aelter als kMaxAgeSec gelten als veraltet und werden als "-" gezeigt.
+class IndoorWidget : public IWidget {
+ public:
+  static constexpr long kMaxAgeSec = 10 * 60;
+  explicit IndoorWidget(const IndoorData& data) : data_(data) {}
+  void draw(ICanvas& canvas, const RenderContext& ctx) const override;
+
+ private:
+  const IndoorData& data_;
+};
+
 // Statuszeile unten rechts: "WLAN getrennt" oder "Daten HH:MM"
 class StatusWidget : public IWidget {
  public:

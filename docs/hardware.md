@@ -44,6 +44,13 @@ nicht an, an 3.3 V ist er für den ESP32 in jedem Fall sicher.
 die Flash-Spannung). Vom Display belegt: GPIO 13, 14, 15, 25, 26, 27.
 **Frei für Erweiterungen:** GPIO 4, 16, 17, 18, 19, 23, 32, 33.
 
+### Inbetriebnahme (9.12.2026)
+Angeschlossen wie oben; I²C-Scan findet genau ein Gerät an 0x62, Seriennummer mit gültiger CRC.
+Erste Werte im Betrieb: ~530 ppm, 21–22 °C, 42–44 %. Die Firmware setzt beim Start die Höhe
+(`SCD41_ALTITUDE_M`, 560 m) und den Temperatur-Offset (`SCD41_TEMP_OFFSET_C`, Werkswert 4 °C).
+Nach dem Einbau: Offset gegen ein Referenzthermometer abgleichen (zeigt das Display 1 °C zu viel,
+den Wert um 1 erhöhen). Die automatische CO₂-Kalibrierung braucht etwa wöchentlich frische Luft.
+
 ### 3.3-V-Regler: AMS1117-3.3 (geklärt)
 Auf dem Board sitzt ein **AMS1117-3.3** (SOT-223 neben der 5V-Stiftleiste, Beschriftung auf
 Foto vom 22.11.2026 abgelesen), nicht der RT9193 aus dem offiziellen Schaltplan.

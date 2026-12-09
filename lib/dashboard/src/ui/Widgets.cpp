@@ -83,12 +83,15 @@ void ClockWidget::draw(ICanvas& c, const RenderContext& ctx) const {
 
   if (weather_.valid) {
     char temp[16];
-    snprintf(buf, sizeof buf, "%s · %s °C · %s", location_,
-             temperature(temp, sizeof temp, weather_.currentTemp, 1),
+    const char* tempText = temperature(temp, sizeof temp, weather_.currentTemp, 1);
+    // Etwas kleiner als das Datum. Zu breit fuer den Platz links der Sensor-Spalte ->
+    // HelvB14, notfalls ohne Ortsnamen.
+    snprintf(buf, sizeof buf, "%s · %s °C · %s", location_, tempText,
              weatherText(weather_.currentCode));
-    // Etwas kleiner als das Datum; zu breit -> HelvB14
-    const Font font = c.textWidth(buf, Font::HelvB18) <= kCurrentWeatherMaxWidth ? Font::HelvB18
-                                                                                 : Font::HelvB14;
+    Font font = Font::HelvB18;
+    if (c.textWidth(buf, font) > kCurrentWeatherMaxWidth) font = Font::HelvB14;
+    if (c.textWidth(buf, font) > kCurrentWeatherMaxWidth)
+      snprintf(buf, sizeof buf, "%s °C · %s", tempText, weatherText(weather_.currentCode));
     c.drawText(kDateX, kCurrentWeatherBaseline, buf, font, Align::Left, Color::Black);
   }
 }
@@ -242,6 +245,31 @@ void TransitWidget::draw(ICanvas& c, const RenderContext& ctx) const {
     const int timeX = kTransitDestX + c.textWidth(dest.c_str(), destFont) + kTransitGap;
     c.drawText(timeX, y, when, Font::HelvB14, Align::Left, Color::Black);
   }
+}
+
+// ---------------------------------------------------------------- Raumsensor
+void IndoorWidget::draw(ICanvas& c, const RenderContext& ctx) const {
+  const int y0 = kIndoorFirstBaseline;
+  c.drawText(kOutdoorLabelX, y0, "Raum", Font::HelvB14, Align::Left, Color::Accent);
+
+  const bool fresh = data_.valid && ctx.now >= data_.measuredAt &&
+                     ctx.now - data_.measuredAt <= kMaxAgeSec;
+  if (!fresh) {
+    c.drawText(kOutdoorValueX, y0, kMissingValue, Font::HelvR14, Align::Left, Color::Black);
+    return;
+  }
+  char buf[40];
+  snprintf(buf, sizeof buf, "%u ppm · %s", static_cast<unsigned>(data_.co2),
+           co2Category(data_.co2));
+  c.drawText(kOutdoorValueX, y0, buf, fittingFont(c, buf, kOutdoorValueMaxWidth), Align::Left,
+             Color::Black);
+
+  // Zahl ohne Einheit, fehlender Wert -> "-" (gleiche Formatierung wie die Temperatur)
+  char t[16], h[16];
+  snprintf(buf, sizeof buf, "%s °C · %s %%", temperature(t, sizeof t, data_.temperature, 1),
+           temperature(h, sizeof h, data_.humidity, 0));
+  c.drawText(kOutdoorValueX, y0 + kIndoorLineHeight, buf,
+             fittingFont(c, buf, kOutdoorValueMaxWidth), Align::Left, Color::Black);
 }
 
 // ---------------------------------------------------------------- Status

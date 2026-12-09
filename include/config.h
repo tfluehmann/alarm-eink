@@ -33,6 +33,16 @@
 // und flackert dabei; der Hersteller empfiehlt mindestens 3 Minuten Abstand.
 #define DISPLAY_INTERVAL_MIN 5
 
+// ---------- Raumsensor SCD41 (I2C) ----------
+#define I2C_SDA_PIN          21
+#define I2C_SCL_PIN          22
+// Hoehe ueber Meer (Zollikofen) fuer die Druckkompensation der CO2-Messung
+#define SCD41_ALTITUDE_M     560
+// Eigenerwaermung, die der Sensor von der Temperatur abzieht (Werkseinstellung 4 °C).
+// Nach dem Einbau gegen ein Referenzthermometer abgleichen: zeigt das Display 1 °C zu viel,
+// den Wert um 1 erhoehen.
+#define SCD41_TEMP_OFFSET_C  4.0f
+
 // ---------- WLAN ----------
 // Sendeleistung. Niedriger = weniger Stromspitzen (hilft bei "Brownout"-Resets),
 // hoeher = mehr Reichweite. Moeglich z.B.: WIFI_POWER_8_5dBm, WIFI_POWER_11dBm,

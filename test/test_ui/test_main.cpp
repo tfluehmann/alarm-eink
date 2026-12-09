@@ -59,6 +59,7 @@ static WeatherData sampleWeather() {
 
 static PollenData pollenWith(PollenType type, float value);
 static TransitData sampleTransit();
+static IndoorData sampleIndoor();
 
 static void assertText(const fake::Canvas& c, const char* text, int x, int y, Font font,
                        Align align, Color color) {
@@ -103,14 +104,26 @@ void test_clock_pads_hours_and_minutes() {
   TEST_ASSERT_NOT_NULL(f.canvas.findText("07:05"));
 }
 
-void test_clock_long_weather_line_falls_back_to_smaller_font() {
+void test_clock_long_weather_line_drops_location_to_stay_left_of_sensor_column() {
+  // Platz: 312 - 10 - 26 = 276 px. Fake: 11 px pro Byte.
+  // "Bern · 3.4 °C · Bedeckt" = 27 Bytes = 297 px -> zu breit (auch in HelvB14)
+  // "3.4 °C · Bedeckt" = 19 Bytes = 209 px -> passt
   Fixture f;
-  f.canvas.charWidth = 20;  // "Bern · 3.4 °C · Bedeckt" = 27 Bytes -> 540 px > 512 px
+  f.canvas.charWidth = 11;
   WeatherData w = sampleWeather();
   ClockWidget(w, "Bern").draw(f.canvas, f.ctx);
-  assertText(f.canvas, "Bern · 3.4 °C · Bedeckt", 26, 220, Font::HelvB14, Align::Left,
+  assertText(f.canvas, "3.4 °C · Bedeckt", 26, 220, Font::HelvB14, Align::Left, Color::Black);
+  TEST_ASSERT_NULL(f.canvas.findText("Bern · 3.4 °C · Bedeckt"));
+  TEST_ASSERT_EQUAL(276, layout::kCurrentWeatherMaxWidth);
+  TEST_ASSERT_EQUAL(layout::kOutdoorLabelX - 10 - layout::kDateX, layout::kCurrentWeatherMaxWidth);
+}
+
+void test_clock_weather_line_fits_with_location_by_default() {
+  Fixture f;  // 10 px pro Byte: 27 Bytes = 270 px <= 276 px
+  WeatherData w = sampleWeather();
+  ClockWidget(w, "Bern").draw(f.canvas, f.ctx);
+  assertText(f.canvas, "Bern · 3.4 °C · Bedeckt", 26, 220, Font::HelvB18, Align::Left,
              Color::Black);
-  TEST_ASSERT_EQUAL(512, layout::kCurrentWeatherMaxWidth);  // 10 px vor der Trennlinie
 }
 
 void test_clock_date_leaves_room_for_transit() {
@@ -437,6 +450,8 @@ void test_full_dashboard_uses_red_only_for_headings_and_lines() {
   ClockWidget clock(w, "Bern");
   OutdoorWidget outdoor(w, pollen);
   TransitWidget transitW(transit, "Zollikofen, ", 2);
+  IndoorData indoorData = sampleIndoor();
+  IndoorWidget indoorW(indoorData);
   RectWidget divider(layout::kDividerX, layout::kDividerY, layout::kDividerW, layout::kDividerH,
                      Color::Accent);
   BitcoinWidget btcW(b, 6);
@@ -452,13 +467,15 @@ void test_full_dashboard_uses_red_only_for_headings_and_lines() {
   s.add(spxW);
   s.add(goldW);
   s.add(transitW);
+  s.add(indoorW);
   s.add(forecast);
   s.add(status);
   s.draw(f.canvas, f.ctx);
 
   const std::set<std::string> headings = {"Bitcoin",   "S&P 500",   "Gold (Unze)", "Heute",
                                           "Morgen",    "Mo 23.11.", "Di 24.11.",   "Mi 25.11.",
-                                          "Sonne",     "UV",        "Pollen",      "34"};
+                                          "Sonne",     "UV",        "Pollen",      "34",
+                                          "Raum"};
   for (const auto& op : f.canvas.ops) {
     if (op.color != Color::Accent) continue;
     if (op.kind == Op::Text) {
@@ -691,12 +708,93 @@ void test_transit_without_data_or_departures() {
   TEST_ASSERT_TRUE(c3.ops.empty());  // dort steht der Warte-Hinweis der Uhr
 }
 
+// ====================================================================== Raumsensor
+
+static IndoorData sampleIndoor() {
+  IndoorData d;
+  d.valid = true;
+  d.co2 = 850;
+  d.temperature = 21.34f;
+  d.humidity = 44.6f;
+  d.measuredAt = kNow - 60;
+  return d;
+}
+
+void test_indoor_shows_co2_rating_temperature_and_humidity() {
+  Fixture f;
+  f.canvas.charWidth = 8;  // naeher an HelvR14 (echt: "21.3 °C · 45 %" = 115 px)
+  IndoorData d = sampleIndoor();
+  IndoorWidget(d).draw(f.canvas, f.ctx);
+  assertText(f.canvas, "Raum", 312, 206, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "850 ppm · gut", 380, 206, Font::HelvR14, Align::Left, Color::Black);
+  assertText(f.canvas, "21.3 °C · 45 %", 380, 232, Font::HelvR14, Align::Left, Color::Black);
+  TEST_ASSERT_EQUAL(3, (int)f.canvas.texts().size());
+
+  fake::Canvas wide;  // 10 px pro Byte: 160 px > 158 px -> kleinere Schrift statt Ueberlauf
+  IndoorWidget(d).draw(wide, f.ctx);
+  const Op* row2 = wide.findText("21.3 °C · 45 %");
+  TEST_ASSERT_NOT_NULL(row2);
+  TEST_ASSERT_TRUE(row2->font == Font::HelvR12);
+}
+
+void test_indoor_high_co2_says_ventilate() {
+  Fixture f;
+  IndoorData d = sampleIndoor();
+  d.co2 = 1450;
+  IndoorWidget(d).draw(f.canvas, f.ctx);
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("1450 ppm · lüften"));
+}
+
+void test_indoor_without_or_with_stale_data_shows_placeholder() {
+  Fixture f;
+  IndoorData none;
+  IndoorWidget(none).draw(f.canvas, f.ctx);
+  assertText(f.canvas, "Raum", 312, 206, Font::HelvB14, Align::Left, Color::Accent);
+  assertText(f.canvas, "-", 380, 206, Font::HelvR14, Align::Left, Color::Black);
+  TEST_ASSERT_EQUAL(2, (int)f.canvas.texts().size());
+
+  fake::Canvas stale;
+  IndoorData old = sampleIndoor();
+  old.measuredAt = kNow - IndoorWidget::kMaxAgeSec - 1;  // aelter als 10 Minuten
+  IndoorWidget(old).draw(stale, f.ctx);
+  TEST_ASSERT_NOT_NULL(stale.findText("-"));
+  TEST_ASSERT_FALSE(stale.hasTextContaining("ppm"));
+
+  fake::Canvas justFresh;
+  old.measuredAt = kNow - IndoorWidget::kMaxAgeSec;
+  IndoorWidget(old).draw(justFresh, f.ctx);
+  TEST_ASSERT_TRUE(justFresh.hasTextContaining("ppm"));
+
+  fake::Canvas future;  // Uhr wurde zurueckgestellt (z.B. NTP) -> nicht als frisch werten
+  old.measuredAt = kNow + 5;
+  IndoorWidget(old).draw(future, f.ctx);
+  TEST_ASSERT_FALSE(future.hasTextContaining("ppm"));
+}
+
+void test_indoor_missing_humidity_shows_dash_not_nan() {
+  Fixture f;
+  IndoorData d = sampleIndoor();
+  d.humidity = NAN;
+  IndoorWidget(d).draw(f.canvas, f.ctx);
+  TEST_ASSERT_NOT_NULL(f.canvas.findText("21.3 °C · - %"));
+  TEST_ASSERT_FALSE(f.canvas.hasTextContaining("nan"));
+}
+
+void test_indoor_rows_continue_transit_grid_above_forecast() {
+  TEST_ASSERT_EQUAL(206, layout::kIndoorFirstBaseline);
+  TEST_ASSERT_EQUAL(layout::kTransitLineHeight, layout::kIndoorLineHeight);
+  // zweite Zeile (Grundlinie 232 + ~3 px Unterlaenge) endet ueber der roten Prognose-Linie
+  TEST_ASSERT_TRUE(layout::kIndoorFirstBaseline + layout::kIndoorLineHeight + 4 <
+                   layout::kForecastTop);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_clock_without_valid_time_shows_placeholder);
   RUN_TEST(test_clock_shows_time_date_and_current_weather);
   RUN_TEST(test_clock_pads_hours_and_minutes);
-  RUN_TEST(test_clock_long_weather_line_falls_back_to_smaller_font);
+  RUN_TEST(test_clock_long_weather_line_drops_location_to_stay_left_of_sensor_column);
+  RUN_TEST(test_clock_weather_line_fits_with_location_by_default);
   RUN_TEST(test_clock_date_leaves_room_for_transit);
   RUN_TEST(test_bitcoin_without_data);
   RUN_TEST(test_bitcoin_with_data);
@@ -732,5 +830,10 @@ int main() {
   RUN_TEST(test_transit_uses_render_time_not_wall_clock);
   RUN_TEST(test_transit_truncates_long_destination_utf8_safe);
   RUN_TEST(test_transit_without_data_or_departures);
+  RUN_TEST(test_indoor_shows_co2_rating_temperature_and_humidity);
+  RUN_TEST(test_indoor_high_co2_says_ventilate);
+  RUN_TEST(test_indoor_without_or_with_stale_data_shows_placeholder);
+  RUN_TEST(test_indoor_missing_humidity_shows_dash_not_nan);
+  RUN_TEST(test_indoor_rows_continue_transit_grid_above_forecast);
   return UNITY_END();
 }
